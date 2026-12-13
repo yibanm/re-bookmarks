@@ -1,14 +1,14 @@
 {
   "manifest_version": 3,
-  "name": "ReMarks",
+  "name": "richkobe Bookmarks",
   "version": "2.7.0",
-  "description": "ReMarks：使用 AI 智能分类整理浏览器书签",
+  "description": "在三栏工作台搜索和整理书签，结合 AI 分类建议逐项审核，执行前自动备份。",
   "permissions": ["bookmarks", "storage", "activeTab"],
   "optional_host_permissions": ["<all_urls>"],
   "optional_permissions": ["history"],
   "action": {
     "default_popup": "dist-firefox/popup/index.html",
-    "default_title": "打开 ReMarks",
+    "default_title": "打开 richkobe Bookmarks",
     "default_icon": {
       "16": "dist-firefox/icons/icon16.png",
       "32": "dist-firefox/icons/icon32.png",
@@ -21,7 +21,7 @@
     "open_in_tab": true
   },
   "sidebar_action": {
-    "default_title": "ReMarks",
+    "default_title": "richkobe Bookmarks",
     "default_panel": "dist-firefox/sidebar/index.html",
     "default_icon": {
       "16": "dist-firefox/icons/icon16.png",

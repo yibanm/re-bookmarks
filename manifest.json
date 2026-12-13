@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
-  "name": "ReMarks",
+  "name": "richkobe Bookmarks",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAl/tdsRySKLrN21gIqX1zpkIEIAtForMUaEVebj9UrPdPkefIMn5H90zXDcl7qj44tjWTHnlTsHDCwd2zleOZ1DPw/fqyA7b7+lXCkW1H8mPPCWiK48Ow56IfAWwaZlA0MhymOOC9d5wd1ffgnQfxaNlTQvlwcEwNZSJnW/rI0Fi4DswCbgMgRk/hKwLAgr/q/bu4/rEPLj8dZnHMjfpNgEk78vHR2Ukf2u8bPhRcMzj8/pSjqhcwbX8mdWKoKVAi3wuCSzmyqhReiQJ+zUfPUn5baPNTT8OOaT+/w0IVlR3BFzDF45jEIK9IIRCnKb+BrM/5m2CYjWdRqT0F16eDNwIDAQAB",
   "version": "2.7.0",
-  "description": "ReMarks：使用 AI 智能分类整理浏览器书签",
+  "description": "在三栏工作台搜索和整理书签，审核 AI 与本机 MCP 助手提交的提案，执行前自动备份。",
   "permissions": ["bookmarks", "storage", "activeTab", "favicon", "sidePanel"],
   "host_permissions": ["<all_urls>"],
-  "optional_permissions": ["history"],
+  "optional_permissions": ["history", "nativeMessaging"],
   "action": {
     "default_popup": "dist/popup/index.html",
-    "default_title": "打开 ReMarks",
+    "default_title": "打开 richkobe Bookmarks",
     "default_icon": {
       "16": "dist/icons/icon16.png",
       "32": "dist/icons/icon32.png",

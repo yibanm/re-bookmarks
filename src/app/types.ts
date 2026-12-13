@@ -201,7 +201,7 @@ export type TokenUsage = {
 
 export type BookmarkBackup = {
   id: string;
-  kind: "organize" | "manual" | "pre-restore" | "pre-import" | "duplicate-delete" | "invalid-delete";
+  kind: "organize" | "manual" | "pre-restore" | "pre-import" | "duplicate-delete" | "invalid-delete" | "pre-proposal";
   createdAt: number;
   tree: chrome.bookmarks.BookmarkTreeNode[];
   bookmarkCount: number;

@@ -257,6 +257,30 @@ test("resolvePopupQuickTarget 优先匹配当前页推荐与分析中状态，�
   assert.equal(crossTab.latestOtherRecommendation?.id, "rec-curr");
 });
 
+test("PopupQuickCard 未配置 API Key 时优先手动归档，配置后可重试并保留真实错误", () => {
+  const { render, recommendation, MockFolderPathSelect, calls } = mountPopupQuickCard();
+  const props = {
+    currentPage: null,
+    bookmarks: [{ id: "local", title: "文档", url: "https://local.test/docs", path: ["书签栏"], type: "url" }],
+    pendingRecommendations: [recommendation("local", { kind: "error", errorCode: "missing_api_key", reason: "未配置 API Key" })],
+    hasApiKey: false,
+  };
+  const local = render(props);
+  assert.doesNotMatch(text(local), /失败|重试|API Key/);
+  assert.match(text(local), /手动归档/);
+  assert.equal(nodes(local, node => node.props.to === "/options").length, 1);
+  assert.equal(nodes(local, node => node.props.className?.includes("is-error")).length, 0);
+  const configured = render({ ...props, hasApiKey: true });
+  assert.match(text(configured), /重试/);
+  const failed = render({ ...props, pendingRecommendations: [recommendation("local", { kind: "error", errorCode: "provider_error", reason: "服务不可用" })] });
+  assert.match(text(failed), /分类失败.*服务不可用.*重试/);
+  const manual = nodes(render(props), node => node.type === "button" && text(node) === "指定目录")[0];
+  assert.match(manual.props.className, /btn--primary/);
+  manual.props.onClick();
+  assert.equal(nodes(render(props), node => node.type === MockFolderPathSelect).length, 1);
+  assert.deepEqual(calls.retried, []);
+});
+
 test("PopupQuickCard 支持未收藏页一键收藏并立即进入分析态，且支持归档、新建确认、改目录、跳过与保护", async () => {
   // 1. 未收藏当前页 -> 点击收藏
   {
@@ -564,6 +588,7 @@ test("PopupHome 无归档建议时在当前网页下方展示待办卡并直达�
           }),
         },
         "./PopupQuickCard": { PopupQuickCard: MockQuickCard },
+        "./AppBrand": { AppBrand: () => null },
         "./SearchKeywordDropdown": { SearchKeywordDropdown: () => null },
         "./ScrollEdges": { ScrollEdges: () => null },
         "./SidebarHome": {

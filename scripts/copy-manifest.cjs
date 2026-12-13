@@ -20,7 +20,6 @@ if (!buildTarget) {
 }
 
 const publicIconsDir = path.resolve(rootDir, "public", "icons");
-const logoDir = path.resolve(rootDir, "logo");
 
 function outputPath(value) {
   return value.replace(/^(?:dist|dist-firefox)\//, "");
@@ -87,16 +86,5 @@ fs.mkdirSync(distIconsDir, { recursive: true });
     console.warn("⚠ Missing: icon" + size + ".png (run 'node scripts/generate-icons.mjs' to generate)");
   }
 });
-
-const distLogoDir = path.resolve(buildTarget.distDir, "logo");
-if (fs.existsSync(logoDir)) {
-  fs.mkdirSync(distLogoDir, { recursive: true });
-  fs.readdirSync(logoDir)
-    .filter((file) => file.toLowerCase().endsWith(".png"))
-    .forEach((file) => {
-      fs.copyFileSync(path.join(logoDir, file), path.join(distLogoDir, file));
-      console.log("Copied logo: " + file);
-    });
-}
 
 console.log("✓ " + target + " build post-processing complete");

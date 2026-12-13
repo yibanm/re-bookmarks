@@ -1,13 +1,13 @@
-# ReMarks 架构
+# richkobe Bookmarks 架构
 
-ReMarks 是面向 Chrome、Edge 和 Firefox 的 Manifest V3 扩展。它在浏览器内读取书签、生成整理建议，并在用户确认后写入浏览器书签树。整个扩展随浏览器安装，ReMarks 自身无需部署服务端。AI 请求从扩展直接发往用户配置的 Provider，网页元数据读取和链接检测则直接访问对应网站。
+richkobe Bookmarks 是面向 Chrome、Edge 和 Firefox 的 Manifest V3 扩展。它在浏览器内读取书签、生成整理建议，并在用户确认后写入浏览器书签树。基础功能无需部署服务端。AI 请求从扩展直接发往用户配置的 Provider，网页元数据读取和链接检测直接访问对应网站。Windows Edge 可选装本机 MCP 服务。
 
 ## 运行边界
 
 ```mermaid
 flowchart LR
     User["用户"] -->|操作| UI
-    subgraph Extension["ReMarks 扩展"]
+    subgraph Extension["richkobe Bookmarks 扩展"]
         UI["扩展页面<br/>Sidebar / Options / Popup"]
         BG["后台<br/>事件监听和任务分发"]
         Services["共享服务模块<br/>在调用方所在上下文运行"]
@@ -20,6 +20,9 @@ flowchart LR
     Services -->|持久化和读取| Storage["扩展本地存储"]
     Services -->|模型和推理请求| AI["用户配置的 AI Provider"]
     Services -->|元数据和链接检测请求| Sites["书签对应的网站"]
+    Client["本机 MCP 助手"] <-->|stdio| Server["Node.js MCP 服务"]
+    Server <-->|当前用户命名管道| Host["Windows 原生宿主"]
+    Host <-->|Edge Native Messaging| BG
 ```
 
 - Popup、Sidebar 和 Options 是三个独立的 HTML 构建入口，共用 React 应用和 `HashRouter`。Chromium 与 Firefox 的工具栏按钮默认打开 Popup，用户可在设置中切换为 Sidebar。Chromium 通过 `sidePanel.setPanelBehavior` 与 `action.setPopup` 原生切换入口，Firefox 通过 `action.setPopup` 并在点击事件内直接打开侧栏以保留用户手势；重启或重载时由 `onStartup` / `onInstalled` 恢复，不支持侧栏或打开失败时恢复 Popup。见 [入口设置](src/app/services/actionEntry.ts)。侧栏保留独立的原生入口，Chromium 也支持从 Popup 打开侧栏。页面和后台各有自己的运行上下文，同一个服务模块可以被不同上下文分别加载。入口见 [App.tsx](src/app/App.tsx)、[Vite 配置](vite.config.ts)、[Chromium 清单](manifest.json)、[Firefox 清单](manifests/firefox.json) 和 [后台入口](src/background/index.ts)。
@@ -42,6 +45,14 @@ flowchart LR
 | `impressionSearch`、`aiImpressionSearch`、`impressionBackfill`、`semanticIndex` | 本地印象搜索、AI 辅助深度搜索和用途补全，以及印象索引的读写。见 [impressionSearch.ts](src/app/services/impressionSearch.ts)、[semanticIndex.ts](src/app/services/semanticIndex.ts)。 |
 
 ## 关键流程
+
+### 工作台与本机 MCP
+
+1. [工作台](src/app/components/BookmarkWorkspace.tsx) 和 [提案审核](src/app/components/WorkspaceReview.tsx) 分别使用 Options 的 `#/workspace` 和 `#/workspace/review` 路由。工作台在浏览器内读取书签，提交变更与外部助手共用[提案服务](src/app/services/mcpProposals.ts)。
+2. Windows Edge 的[设置开关](src/app/components/McpSettings.tsx)通过用户手势申请 `nativeMessaging`。配对 ID 和开关写入 `storage.local`，连接状态写入 `storage.session`。关闭开关会断开连接并移除权限。Firefox 不声明此权限。
+3. [后台桥接](src/background/mcpBridge.ts)连接已注册的原生宿主，校验协议和配对 ID，按方法白名单分发请求。宿主限当前用户，允许指定扩展来源，以首个成功连接的 Edge 配置文件配对。服务按调用连接命名管道，无需网络端口。具体工具和重配方式见 [MCP 指南](mcp-server/README.md)。
+4. 助手只可查询书签、提交提案、查看 MCP 提案回执和撤回待审的 MCP 提案。查询网址仅保留 HTTP(S) 源和路径。提案在本地保存原值与目标值，单批最多 20 项，队列最多 100 条，待审提案 30 天后过期。
+5. 批准入口只在扩展内。执行前复核快照和保护规则，删除或修改网址还需单独确认。保存 `pre-proposal` 备份失败时停止写入。记录执行中状态，逐项检查并记录结果。中断后禁止自动重放。备份沿用最近五份的保留规则。
 
 ### 生成预览与执行整理
 
@@ -68,7 +79,7 @@ flowchart LR
 | Chrome / Edge | [manifest.json](manifest.json) | `background.service_worker`、`side_panel` | `host_permissions` 声明 `<all_urls>` | `npm run build` → `dist/` |
 | Firefox | [manifests/firefox.json](manifests/firefox.json) | `background.scripts`、`sidebar_action` | `optional_host_permissions` 声明 `<all_urls>`，由用户手势触发授权 | `npm run build:firefox` → `dist-firefox/` |
 
-Vite 通过 `__REMARKS_BROWSER_TARGET__` 选择目标。构建后由 `copy-manifest.cjs` 写入产物清单、改写入口路径并复制图标。新增浏览器能力时，在源码清单和相应适配入口修改，并用 `npm run build:all` 核对两个产物。权限拒绝和侧栏行为还需在对应浏览器中验证。见 [vite.config.ts](vite.config.ts)、[copy-manifest.cjs](scripts/copy-manifest.cjs) 和 [Chrome 权限声明指南](https://developer.chrome.com/docs/extensions/develop/concepts/declare-permissions)。
+Vite 通过 `__REMARKS_BROWSER_TARGET__` 选择目标。构建后由 `copy-manifest.cjs` 写入产物清单、改写入口路径，并把 `public/icons/` 中的图标复制到产物目录。新增浏览器能力时，在源码清单和相应适配入口修改，并用 `npm run build:all` 核对两个产物。权限拒绝和侧栏行为还需在对应浏览器中验证。见 [vite.config.ts](vite.config.ts)、[copy-manifest.cjs](scripts/copy-manifest.cjs) 和 [Chrome 权限声明指南](https://developer.chrome.com/docs/extensions/develop/concepts/declare-permissions)。
 
 ## 如何扩展
 

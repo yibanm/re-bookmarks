@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <title>richkobe Bookmarks</title>
+  <defs>
+    <linearGradient id="ribbon" x1="20" y1="8" x2="96" y2="121" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3278ff"/>
+      <stop offset="1" stop-color="#213dd8"/>
+    </linearGradient>
+  </defs>
+  <path fill="#14b8a6" d="M80 9 105 13Q122 16 119 34L105 111Q104 117 98 113L79 97Z"/>
+  <path fill="url(#ribbon)" d="M12 25Q12 5 32 5H81Q101 5 101 25V115Q101 125 92 120L56.5 99 21 120Q12 125 12 115Z"/>
+  <path fill="#fff" d="M35 34H51L53 44Q61 30 79 32V50Q54 49 54 72V85H35Z"/>
+</svg>

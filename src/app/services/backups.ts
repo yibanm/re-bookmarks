@@ -13,9 +13,9 @@ import {
 import {
   BACKUP_HISTORY_LIMIT,
   STORAGE_KEYS,
-  getStorageValue,
   setStorageValue,
 } from "./storage";
+import { withStorageMutation } from "./storageMutation";
 import { remapBookmarkWhitelistEntries } from "./whitelist";
 
 type FolderSnapshot = {
@@ -143,13 +143,30 @@ function normalizeBackup(backup: BookmarkBackup): BookmarkBackup {
   };
 }
 
-export async function getBackupHistory(): Promise<BookmarkBackup[]> {
-  const backups = await getStorageValue<BookmarkBackup[] | null>(STORAGE_KEYS.backupHistory, null);
-  if (backups) {
+export function getBackupHistory(): Promise<BookmarkBackup[]> {
+  return withStorageMutation(STORAGE_KEYS.backupHistory, readLockedHistory);
+}
+
+function readBackupRecord<T>(key: string): Promise<T | undefined> {
+  return new Promise((resolve, reject) => {
+    chrome.storage.local.get(key, (result) => {
+      if (chrome.runtime.lastError || !result) {
+        reject(new Error("无法读取备份记录，请稍后重试"));
+        return;
+      }
+      resolve(result[key] as T | undefined);
+    });
+  });
+}
+
+async function readLockedHistory(): Promise<BookmarkBackup[]> {
+  const backups = await readBackupRecord<BookmarkBackup[]>(STORAGE_KEYS.backupHistory);
+  if (backups !== undefined) {
+    if (!Array.isArray(backups)) throw new Error("备份记录格式异常，已保留原数据");
     return backups.map(normalizeBackup).slice(0, BACKUP_HISTORY_LIMIT);
   }
 
-  const legacyBackup = await getStorageValue<BookmarkBackup | null>(STORAGE_KEYS.lastBackup, null);
+  const legacyBackup = await readBackupRecord<BookmarkBackup>(STORAGE_KEYS.lastBackup);
   if (!legacyBackup) return [];
 
   const migratedBackups = [normalizeBackup(legacyBackup)];
@@ -171,29 +188,25 @@ async function writeBackupHistory(backups: BookmarkBackup[]) {
   }
 }
 
-export async function saveBackupToHistory(backup: BookmarkBackup): Promise<void> {
-  const normalizedBackup = normalizeBackup(backup);
-  const backups = await getBackupHistory();
-  const nextBackups = [
-    normalizedBackup,
-    ...backups.filter((item) => item.id !== normalizedBackup.id),
-  ];
-  await writeBackupHistory(nextBackups);
+export function saveBackupToHistory(backup: BookmarkBackup): Promise<void> {
+  return withStorageMutation(STORAGE_KEYS.backupHistory, async () => {
+    const backups = await readLockedHistory();
+    await writeBackupHistory([normalizeBackup(backup), ...backups.filter(item => item.id !== backup.id)]);
+  });
 }
 
-export async function deleteBackup(backupId: string): Promise<void> {
-  const backups = await getBackupHistory();
-  await setStorageValue(
-    STORAGE_KEYS.backupHistory,
-    backups.filter((backup) => backup.id !== backupId)
-  );
+export function deleteBackup(backupId: string): Promise<void> {
+  return withStorageMutation(STORAGE_KEYS.backupHistory, async () => {
+    const backups = await readLockedHistory();
+    await setStorageValue(STORAGE_KEYS.backupHistory, backups.filter(backup => backup.id !== backupId));
+  });
 }
 
 async function createBackup(kind: BookmarkBackup["kind"], restoreSourceId?: string): Promise<BookmarkBackup> {
   const tree = await getBookmarkTree();
   const stats = getBookmarkTreeStats(tree);
   return {
-    id: `${kind}-backup-${Date.now()}`,
+    id: `${kind}-backup-${crypto.randomUUID()}`,
     kind,
     createdAt: Date.now(),
     tree,
@@ -201,6 +214,12 @@ async function createBackup(kind: BookmarkBackup["kind"], restoreSourceId?: stri
     movePlan: [],
     restoreSourceId,
   };
+}
+
+export async function createProposalBackup(): Promise<BookmarkBackup> {
+  const backup = await createBackup("pre-proposal");
+  await saveBackupToHistory(backup);
+  return backup;
 }
 
 export async function createManualBackup(): Promise<BookmarkBackup> {

@@ -58,7 +58,7 @@ export function applyActionEntry(settings?: Settings): Promise<void> {
         await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => undefined);
       }
       await chrome.action.setPopup({ popup }).catch(() => undefined);
-      console.warn("ReMarks：应用入口设置失败，已尝试恢复弹窗", error);
+      console.warn("richkobe Bookmarks：应用入口设置失败，已尝试恢复弹窗", error);
     }
   });
 
@@ -80,7 +80,7 @@ export function initializeActionEntry(): void {
     // 不在这里读取 storage 或等待初始化，否则可能丢失用户手势。
     void openExtensionSidebar(tab.windowId).catch(async (error: unknown) => {
       await chrome.action.setPopup({ popup }).catch(() => undefined);
-      console.warn("ReMarks：打开侧边栏失败，下次点击将打开弹窗", error);
+      console.warn("richkobe Bookmarks：打开侧边栏失败，下次点击将打开弹窗", error);
     });
   });
   chrome.storage?.onChanged?.addListener((changes, area) => {

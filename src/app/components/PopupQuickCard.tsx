@@ -42,6 +42,7 @@ type PopupQuickCardProps = {
   currentPage: PopupCurrentPage | null;
   bookmarks: BookmarkNode[];
   pendingRecommendations: PendingRecommendation[];
+  hasApiKey: boolean;
   maxNestingLevel: number;
   onRefresh: () => Promise<void> | void;
   onCurrentPageSaved: (url: string) => void;
@@ -86,6 +87,7 @@ export function PopupQuickCard({
   currentPage,
   bookmarks,
   pendingRecommendations,
+  hasApiKey,
   maxNestingLevel,
   onRefresh,
   onCurrentPageSaved,
@@ -367,11 +369,13 @@ export function PopupQuickCard({
     const kind = getRecommendationKind(rec);
     const actionable = isActionableRecommendation(rec);
     const isNewFolder = kind === "create_folder";
-    const hasError = kind === "error";
+    const skippedClassification = kind === "error" && rec.errorCode === "missing_api_key";
+    const preferManual = skippedClassification && !hasApiKey;
+    const hasError = kind === "error" && !skippedClassification;
     const isBusy = busyId === rec.id;
     const isEditing = editingId === rec.id;
     const signalLabel = actionable && !isEditing ? getRecommendationSignalLabel(rec) : undefined;
-    const reasonText = rec.reason ?? "";
+    const reasonText = skippedClassification ? "" : rec.reason ?? "";
     const reasonTooLong = reasonText.length > 68;
     const reasonExpanded = reasonExpandedId === rec.id;
 
@@ -390,6 +394,8 @@ export function PopupQuickCard({
               共 {target.totalPendingCount} 条
               <ChevronRight aria-hidden="true" />
             </Link>
+          ) : skippedClassification ? (
+            <span className="recommendation-kind">{preferManual ? "手动归档" : "等待重试"}</span>
           ) : (
             <span className={`recommendation-kind recommendation-kind--${kind}`}>
               {isNewFolder ? "建议新建" : kind === "manual_review" ? "需要判断" : hasError ? "分类失败" : "可归档"}
@@ -434,6 +440,10 @@ export function PopupQuickCard({
           <div className={`extension-folder-target popup-quick-card__target${isNewFolder ? " extension-folder-target--new" : ""}`}>
             {isNewFolder ? <FolderPlus aria-hidden="true" /> : <Folder aria-hidden="true" />}
             <span>{isNewFolder ? "建议新建：" : "建议归档："}{rec.suggestedFolderPath.join(" / ")}</span>
+          </div>
+        ) : skippedClassification ? (
+          <div className="popup-quick-card__reason">
+            {preferManual ? "书签已保存。你可以直接指定目录，也可以设置 AI 获取归档建议。" : "书签已保存。重试即可获取 AI 归档建议。"}
           </div>
         ) : (
           <div className={`recommendation-state popup-quick-card__state${hasError ? " recommendation-state--error" : ""}`}>
@@ -507,7 +517,7 @@ export function PopupQuickCard({
                       : "将创建目录"
                     : "归档"}
                 </button>
-              ) : (
+              ) : !preferManual && (
                 <button
                   type="button"
                   className="popup-quick-card__btn popup-quick-card__btn--primary"
@@ -520,13 +530,16 @@ export function PopupQuickCard({
               )}
               <button
                 type="button"
-                className="popup-quick-card__btn popup-quick-card__btn--secondary"
+                className={`popup-quick-card__btn popup-quick-card__btn--${preferManual ? "primary" : "secondary"}`}
                 disabled={isBusy}
                 onClick={() => handleEditStart(rec)}
               >
                 <Edit2 aria-hidden="true" />
                 {actionable ? "改目录" : "指定目录"}
               </button>
+              {preferManual && (
+                <Link to="/options" className="popup-quick-card__btn popup-quick-card__btn--secondary">设置 AI</Link>
+              )}
             </>
           )}
         </div>

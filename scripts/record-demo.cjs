@@ -104,8 +104,8 @@ async function makeFrame(segment, index, total) {
       <line x1="872" y1="74" x2="872" y2="874" stroke="#d5deed"/>
       <line x1="872" y1="110" x2="1412" y2="110" stroke="#e5eaf3"/>
       <image href="data:image/png;base64,${icon}" x="886" y="83" width="18" height="18"/>
-      <text x="912" y="97" font-size="13" font-weight="700" fill="#17233b">ReMarks</text>
-      <text x="974" y="96.5" font-size="11.5" fill="#63728b">侧边栏</text>
+      <text x="912" y="97" font-size="13" font-weight="700" fill="#17233b">richkobe Bookmarks</text>
+      <text x="1080" y="96.5" font-size="11.5" fill="#63728b">侧边栏</text>
       <path d="M1388 87 L1397 96 M1397 87 L1388 96" stroke="#64748b" stroke-width="1.6" stroke-linecap="round"/>
     </g>`;
 
@@ -129,7 +129,7 @@ async function makeFrame(segment, index, total) {
     <!-- Left Editorial Rail -->
     <image href="data:image/png;base64,${icon}" x="34" y="42" width="44" height="44"/>
     <g font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif">
-      <text x="90" y="73" font-size="29" font-weight="700" fill="#142847">ReMarks</text>
+      <text x="90" y="71" font-size="19" font-weight="700" fill="#142847">richkobe Bookmarks</text>
       <text x="36" y="116" font-size="14.5" fill="#5e708b">AI 辅助书签整理</text>
 
       <text x="34" y="232" font-size="40" font-weight="700" fill="#142847">收藏有序</text>

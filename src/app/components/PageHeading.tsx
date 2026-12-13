@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { ArrowLeft } from "lucide-react";
+import { AppBrand } from "./AppBrand";
 
 export function PageHeading({ title, subtitle }: { title: ReactNode; subtitle?: ReactNode }) {
   const navigate = useNavigate();
@@ -16,10 +17,7 @@ export function PageHeading({ title, subtitle }: { title: ReactNode; subtitle?: 
 
   return (
     <div className="extension-page__heading">
-      <Link to="/home" className="remarks-brand" aria-label="ReMarks 首页">
-        <span className="remarks-brand__mark"><img src="../icons/icon48.png" alt="" /></span>
-        <span><strong>ReMarks</strong></span>
-      </Link>
+      <AppBrand />
       <div className="remarks-page-intro">
         <div className="remarks-page-intro__row">
           <button

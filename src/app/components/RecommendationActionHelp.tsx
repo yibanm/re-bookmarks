@@ -1,7 +1,7 @@
 import { ChevronDown } from "lucide-react";
 
 export const skipRecommendationHelp = "仅移除这条建议，保留书签位置和分类偏好";
-export const protectBookmarkHelp = "ReMarks 会跳过此书签的整理、推荐和清理。可在书签管理的白名单中解除保护";
+export const protectBookmarkHelp = "richkobe Bookmarks 会跳过此书签的整理、推荐和清理。可在书签管理的白名单中解除保护";
 
 export function RecommendationActionHelp() {
   return (

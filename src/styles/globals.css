@@ -6484,28 +6484,12 @@ label.bookmark-task-row__label:has(input:enabled) {
 
 .onboarding__brand {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   margin-bottom: 22px;
   font-size: 17px;
   font-weight: 700;
-}
-
-.onboarding__brand-mark {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  border-radius: 9px;
-  background: var(--remarks-blue-solid-hover);
-  color: var(--remarks-on-accent);
-  box-shadow: var(--remarks-shadow-accent);
-}
-
-.onboarding__brand-mark svg {
-  width: 17px;
-  height: 17px;
 }
 
 .onboarding__brand button,

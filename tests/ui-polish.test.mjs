@@ -109,6 +109,7 @@ function mountOptions(initialSettings, { failSave = false, sidebarAvailable = tr
     "./PageHeading": { PageHeading: () => null },
     "./Select": { Select: () => null },
     "./ModelOptionsList": { ModelOptionsList: () => null },
+    "./McpSettings": { McpSettings: () => null },
     "./Switch": { Switch: MockSwitch },
     "./AIProtocolFields": { AIProtocolFields: () => null },
     "../services/aiProvider": {
@@ -380,6 +381,7 @@ test("SidebarHome 加载时渲染骨架屏，且 Sidebar 模式下放宽最近�
     "react/jsx-runtime": require("react/jsx-runtime"),
     "react-router": { Link: () => null, useNavigate: () => () => {} },
     "lucide-react": require("lucide-react"),
+    "./AppBrand": { AppBrand: () => null },
     "./TopNotice": { TopNotice: () => null, TopNotices: () => null },
     "../services/history": { getFrequentBookmarks: async () => [], hasHistoryPermission: async () => false },
     "../services/bookmarks": { getBookmarkFaviconUrl: () => "" },
@@ -473,6 +475,7 @@ test("SidebarHome 首页其他待办、下一步建议与任务中心全部待�
     "react/jsx-runtime": require("react/jsx-runtime"),
     "react-router": { Link: () => null, useNavigate: () => () => {} },
     "lucide-react": lucide,
+    "./AppBrand": { AppBrand: () => null },
     "./TopNotice": { TopNotice: () => null, TopNotices: () => null },
     "../services/history": { getFrequentBookmarks: async () => [], hasHistoryPermission: async () => false },
     "../services/bookmarks": { getBookmarkFaviconUrl: () => "" },
@@ -858,6 +861,65 @@ test("全局 CSS 已清理历史冗余样式，颜色全量抽象为语义变量
   }
 });
 
+test("备份页读取失败时显示重试，成功读取空列表后才显示暂无备份", async () => {
+  const state = [];
+  let cursor = 0;
+  let mount;
+  let fail = true;
+  const { Backups } = transpileComponent("src/app/components/Backups.tsx", {
+    react: {
+      useState(initial) {
+        const index = cursor++;
+        if (state.length <= index) state[index] = initial;
+        return [state[index], value => { state[index] = value; }];
+      },
+      useEffect(callback) { mount = callback; },
+      useMemo: callback => callback(),
+    },
+    "react/jsx-runtime": require("react/jsx-runtime"),
+    "react-router": { Link: "a" },
+    "lucide-react": require("lucide-react"),
+    "./PageHeading": { PageHeading: () => null },
+    "./TopNotice": { TopNotice: () => null, TopNotices: () => null },
+    "../services/backups": { getBackupHistory: async () => {
+      if (fail) throw new Error("无法读取备份记录");
+      return [];
+    } },
+    "../services/bookmarks": {},
+    "../services/storage": { BACKUP_HISTORY_LIMIT: 5 },
+    "../store/useAppStore": { useAppStore: () => ({ bookmarks: [], loadAll() {} }) },
+  });
+  const render = () => { cursor = 0; return Backups(); };
+  assert.doesNotMatch(text(render()), /暂无备份/);
+  mount();
+  await new Promise(setImmediate);
+  const unavailable = render();
+  assert.doesNotMatch(text(unavailable), /暂无备份/);
+  assert.match(text(nodes(unavailable, item => item.props.role === "alert")), /无法读取备份记录/);
+  fail = false;
+  nodes(unavailable, item => item.type === "button" && text(item) === "重试")[0].props.onClick();
+  await new Promise(setImmediate);
+  assert.match(text(render()), /暂无备份/);
+});
+
+test("品牌组件和三个扩展入口使用统一的产品名及图标", () => {
+  const { AppBrand } = transpileComponent("src/app/components/AppBrand.tsx", {
+    "react/jsx-runtime": require("react/jsx-runtime"),
+    "react-router": { Link: "a" },
+  });
+  const brand = AppBrand({});
+  assert.equal(brand.props["aria-label"], "richkobe Bookmarks 首页");
+  assert.equal(brand.props.to, "/home");
+  assert.equal(AppBrand({ linkHome: false }).type, "span");
+  assert.equal(text(brand), "richkobe Bookmarks");
+  assert.equal(nodes(brand, (item) => item.type === "img")[0].props.src, "../icons/icon128.png");
+  for (const entry of ["popup", "sidebar", "options"]) {
+    const html = fs.readFileSync(path.resolve(`src/${entry}/index.html`), "utf8");
+    assert.match(html, /<title>richkobe Bookmarks(?: - 设置)?<\/title>/);
+    assert.match(html, /rel="icon"[^>]+href="\/icons\/icon128\.png"/);
+  }
+});
+
 test("SearchKeywordDropdown 在紧凑弹窗高度下保持流内向下展开，不向上翻转并联动首页扩展状态", () => {
   const state = [];
   let cursor = 0;
@@ -978,6 +1040,89 @@ test("SearchKeywordDropdown 在紧凑弹窗高度下保持流内向下展开，�
   assert.doesNotMatch(redesignCss, /\.home-search__ai\b/);
 });
 
+test("工作台按 ID 区分重名目录，包括不同书签根，目录计数跳过分隔符并保留保护状态", async () => {
+  const { indexLibrary } = await loadService("src/app/components/BookmarkWorkspace.tsx");
+  const tree = [{ id: "0", title: "", children: [
+    { id: "bar", title: "书签栏", children: [
+      { type: "separator", id: "separator", title: "" },
+      { id: "one", title: "资料", children: [{ id: "link", parentId: "one", url: "https://example.test", title: "链接" }] },
+      { id: "two", title: "资料", children: [] },
+    ] },
+    { id: "mobile", title: "移动设备", children: [{ id: "three", title: "资料", children: [] }] },
+  ] }];
+  const library = indexLibrary(tree, { reasonById: new Map([["link", "受保护"]]) });
+  assert.equal(library.entries.length, 1);
+  assert.equal(library.roots.length, 2);
+  assert.equal(library.folders.get("bar").end - library.folders.get("bar").start, 1);
+  assert.equal(library.folders.get("two").start, library.folders.get("two").end);
+  assert.notEqual(library.folders.get("one").path, library.folders.get("two").path);
+  assert.equal(library.folders.get("three").path, "移动设备 / 资料");
+  assert.equal(library.entries[0].protectedReason, "受保护");
+  assert.equal(library.entries[0].path, library.folders.get("one").path);
+});
+
+test("工作台对删除和改网址进行二次确认，拒绝和取消均不触发执行，历史显示部分失败及备份入口", async () => {
+  const state = [];
+  let cursor = 0;
+  let params = new URLSearchParams();
+  const applied = [];
+  const rejected = [];
+  const PreviewDialog = () => null;
+  const { WorkspaceReview } = transpileComponent("src/app/components/WorkspaceReview.tsx", {
+    react: {
+      useState(initial) {
+        const index = cursor++;
+        if (state.length <= index) state.push(initial);
+        return [state[index], (next) => { state[index] = next; }];
+      },
+    },
+    "react/jsx-runtime": require("react/jsx-runtime"),
+    "react-router": { Link: "a", useSearchParams: () => [params, (next) => { params = new URLSearchParams(next); }] },
+    "lucide-react": require("lucide-react"),
+    "../services/mcpProposals": {
+      applyMcpProposal: async (...args) => { applied.push(args); return { status: "applied" }; },
+      cancelMcpProposal: async (id) => { rejected.push(id); return { status: "rejected" }; },
+    },
+    "./BookmarkWorkspace": {}, "./PageHeading": {}, "./PreviewDialog": { PreviewDialog }, "./TopNotice": {},
+    "../../styles/bookmark-workspace.css": {},
+  });
+  const item = { id: "1", title: "资料", url: "https://example.test", parentId: "root", path: ["书签栏"] };
+  const base = { source: "mcp", status: "pending", items: [item], createdAt: 1, updatedAt: 1 };
+  const proposals = [
+    { ...base, id: "delete", action: "delete" },
+    { ...base, id: "edit", action: "rename", newUrl: "https://new.example.test" },
+    { ...base, id: "skip", action: "move" },
+    { ...base, id: "history", action: "move", status: "partial", backupId: "backup", succeededCount: 1,
+      items: [item, { ...item, id: "2", title: "新资料" }], failures: [{ id: "2", message: "书签已变化" }] },
+  ];
+  const render = () => {
+    cursor = 0;
+    return WorkspaceReview({ proposals, refresh: async () => {}, notify() {} });
+  };
+  const click = (root, label, index = 0) => nodes(root, (entry) => entry.type === "button" && text(entry) === label)[index].props.onClick();
+  const dialog = () => nodes(render(), (entry) => entry.type === PreviewDialog)[0];
+  click(render(), "批准并确认…");
+  assert.match(dialog().props.label, /确认删除 1 条/);
+  click(dialog().props.actions, "返回审核");
+  assert.equal(dialog(), undefined);
+  click(render(), "拒绝", 2);
+  await new Promise(setImmediate);
+  assert.deepEqual(rejected, ["skip"]);
+  assert.deepEqual(applied, []);
+  click(render(), "批准并确认…", 1);
+  assert.match(dialog().props.label, /确认修改书签网址/);
+  assert.deepEqual(applied, []);
+  click(dialog().props.actions, "确认修改网址");
+  await new Promise(setImmediate);
+  assert.deepEqual(applied, [["edit", true]]);
+  click(render(), "执行记录");
+  const history = render();
+  assert.match(text(history), /已完成 1 项，失败 1 项/);
+  assert.match(text(history), /新资料：书签已变化/);
+  assert.ok(nodes(history, (entry) => entry.props.to === "/backups" && text(entry) === "查看备份记录").length);
+  assert.equal(nodes(history, (entry) => entry.type === "button" && text(entry) === "拒绝").length, 0);
+});
+
 test("PopupHome 与 SidebarHome 输入搜索词时顶栏仅保留清除按钮，并将 AI 查找作为下方展开面板底部动作行", () => {
   const mountWithQuery = (componentPath) => {
     const state = [];
@@ -1007,6 +1152,7 @@ test("PopupHome 与 SidebarHome 输入搜索词时顶栏仅保留清除按钮，
           useNavigate: () => () => {},
         },
         "lucide-react": require("lucide-react"),
+        "./AppBrand": { AppBrand: () => null },
         "./TopNotice": { TopNotice: () => null, TopNotices: () => null },
         "./PopupQuickCard": { PopupQuickCard: () => null },
         "./SearchKeywordDropdown": {
@@ -1102,6 +1248,9 @@ test("PopupHome 与 SidebarHome 输入搜索词时顶栏仅保留清除按钮，
 
   for (const file of ["src/app/components/PopupHome.tsx", "src/app/components/SidebarHome.tsx"]) {
     const { tree, searchForm } = mountWithQuery(file);
+    const workspace = nodes(tree, (item) => item.type === "a" && item.props.href === "../options/index.html#/workspace");
+    assert.equal(workspace.length, 1);
+    assert.equal(workspace[0].props.target, "_blank");
     assert.equal(searchForm.props.className, "home-search");
     const formButtons = nodes(searchForm, (item) => item.type === "button");
     assert.equal(formButtons.length, 1, `${file} 顶栏输入后只应保留清除按钮`);

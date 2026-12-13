@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useNavigate } from "react-router";
+import { AppBrand } from "./AppBrand";
 import { TopNotice, TopNotices } from "./TopNotice";
 import {
   AlertTriangle,
@@ -9,7 +10,9 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Columns3,
   Copy,
+  ExternalLink,
   FileText,
   FileUp,
   Folder,
@@ -501,10 +504,7 @@ export function SidebarHome({ showAllTasks = false, compact = false }: { showAll
   return (
     <main className={`sidebar-home home-v2${compact ? " home-v2--compact" : ""}`}>
       <header className="home-heading">
-        <Link to="/home" className="remarks-brand" aria-label="ReMarks 首页">
-          <span className="remarks-brand__mark"><img src="../icons/icon48.png" alt="" /></span>
-          <span><strong>ReMarks</strong></span>
-        </Link>
+        <AppBrand />
       </header>
 
       {showAllTasks && <div className="home-task-intro">
@@ -710,6 +710,11 @@ export function SidebarHome({ showAllTasks = false, compact = false }: { showAll
             <strong>管理书签</strong>
             <ChevronRight className="home-row-chevron" aria-hidden="true" />
           </Link>
+          <a href="../options/index.html#/workspace" className="home-quick" target="_blank" rel="noopener noreferrer" title="在新标签页打开书签工作台">
+            <span className="home-quick__mark" aria-hidden="true"><Columns3 /></span>
+            <strong>书签工作台</strong>
+            <ExternalLink className="home-row-chevron" aria-hidden="true" />
+          </a>
         </nav>
       </section>
       {currentPage && currentPage.related.length > 0 && <details className="home-related"><summary>同网站的 {currentPage.related.length} 个书签</summary>{currentPage.related.map((bookmark) => <a key={bookmark.id} href={bookmark.url} target="_blank" rel="noreferrer" className="home-recent-row"><MiniFavicon title={bookmark.title} url={bookmark.url} /><span>{bookmark.title}</span><ChevronRight aria-hidden="true" /></a>)}</details>}

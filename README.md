@@ -1,27 +1,34 @@
 <div align="center">
 
-# ReMarks
+<img src="logo/richkobe-bookmarks.svg" alt="" width="88">
 
-**适用于 Chrome、Edge 与 Firefox 的 AI 辅助书签整理扩展**
+# richkobe Bookmarks
 
-点击工具栏图标即可收藏当前网页、处理刚收藏书签的归档建议，或按网页用途搜索书签；也可在设置中将主入口切换为浏览器侧边栏。批量整理经侧栏分阶段审核后，先创建本地备份，再移动书签。
+**在 Chrome、Edge 和 Firefox 中整理书签，在 Windows Edge 上连接本机 MCP 助手。**
 
-[![Release](https://img.shields.io/github/v/release/waangzh/re-bookmarks?color=2563eb)](https://github.com/waangzh/re-bookmarks/releases/latest)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-4285F4?logo=googlechrome&logoColor=white)](manifest.json)
 [![Chrome / Edge / Firefox](https://img.shields.io/badge/Chrome%20%7C%20Edge%20%7C%20Firefox-supported-0ea5e9)](#installation)
 [![License: MIT](https://img.shields.io/badge/License-MIT-16a34a)](LICENSE)
 
-[操作演示](#demo) · [安装](#installation) · [核心能力](#core-features) · [印象搜索](#功能印象搜索) · [偏好学习](#记住我的分类习惯) · [使用流程](#usage) · [隐私与权限](#privacy) · [本地开发](#development)
+[安装扩展](#installation) · [连接 MCP](mcp-server/README.md) · [核心能力](#core-features) · [隐私与权限](#privacy) · [本地开发](#development)
 
-<img src="pic/readme-brand.png" alt="ReMarks：AI 辅助整理浏览器书签" width="650">
+<img src="pic/workspace.webp" alt="书签工作台并排展示文件夹目录、可搜索的书签列表和所选书签详情" width="100%">
 
 </div>
 
-## 为什么是 ReMarks
+## 书签工作台
 
-书签越多，整理成本越高；直接把批量移动交给 AI，又很难放心。
+本分支基于 [waangzh 的 ReMarks](https://github.com/waangzh/re-bookmarks)。从弹窗、侧栏或更多工具打开工作台，左侧切换目录，中间搜索，右侧查看详情。用 `Ctrl / ⌘ K` 聚焦搜索框。窄窗口也能切换目录、列表和详情。
 
-ReMarks 在两者之间提供了一条可控路径：读取浏览器书签树，结合本地规则、已经学到的分类偏好与 OpenAI-compatible AI 服务生成建议；你可以先确认分类框架，再检查代表条目、异常变更、模型信号和分类原因，手动调整预览结果，确认后才会真正移动书签。每次明确修正也会成为后续分类的参考，不需要手动维护 Prompt。
+在工作台添加、修改、移动或删除书签时，先查看变更提案。也可以让本机助手查找书签、列出目录、提交或撤回提案。打开「提案审核」核对每项变更，批准后扩展先备份再执行。删除和修改网址需要再次确认。执行记录显示每项结果和备份入口。
+
+<img src="pic/review.webp" alt="提案审核列出移动前后的目录和要修改的标题，可逐项批准或拒绝" width="100%">
+
+### 本机 MCP
+
+在 Windows Edge 上按[连接指南](mcp-server/README.md)安装本机宿主并配置助手，然后到扩展设置开启「本机 MCP」并允许与本机应用通信。开关默认关闭，首次开启时配对当前 Edge 配置文件。关闭开关即断开。Chrome 和 Firefox 可独立使用工作台和原有的 AI 整理功能。
+
+先让助手调用 `remarks_status` 检查连接。可以试着说「在收藏夹里找浏览器扩展开发的资料，建议移到开发文档，等我确认」。助手用 `remarks_list_bookmarks` 和 `remarks_get_bookmark` 查询，用 `remarks_propose_bookmark_change` 提交提案，使用 `remarks_list_proposals` 查看回执或 `remarks_cancel_proposal` 撤回。助手没有批准权限。使用 MCP 无需在扩展中设置 AI 服务商。
 
 | 可控整理 | 安全回退 | 隐私最小化 |
 | --- | --- | --- |
@@ -32,11 +39,14 @@ ReMarks 在两者之间提供了一条可控路径：读取浏览器书签树，
 
 <a id="demo"></a>
 
-## 🎬 操作演示
+## 🎬 原版操作演示
+
+以下视频和折叠区截图来自上游 ReMarks，展示原有整理流程。上游发布包不包含本分支的工作台、MCP 和新图标。
 
 https://github.com/user-attachments/assets/6faf6945-2fd6-4d1b-834b-485e2d67c58c
 
-## 🖼️ 界面预览
+<details>
+<summary>查看原版界面</summary>
 
 | 工具栏弹窗与快捷归档 | 侧栏首页与待办 |
 | --- | --- |
@@ -60,6 +70,8 @@ https://github.com/user-attachments/assets/6faf6945-2fd6-4d1b-834b-485e2d67c58c
 | 常访问书签 | 失效链接检测 |
 | --- | --- |
 | <img src="pic/readme-frequent.png" alt="常访问书签列表显示访问次数、最近访问时间与所在目录" width="300"> | <img src="pic/readme-link-check.png" alt="失效链接检测结果页示意图" width="300"> |
+
+</details>
 
 </details>
 
@@ -100,7 +112,7 @@ https://github.com/user-attachments/assets/6faf6945-2fd6-4d1b-834b-485e2d67c58c
 
 ### 功能印象搜索
 
-除标题、网址和目录外，ReMarks 会为书签建立“功能印象索引”。输入「看视频的网站」或「图片压缩」等用途描述即可在本地直接检索（支持 `Ctrl / ⌘ K` 聚焦）；本地未命中时可按 `Alt + Enter` 调用 AI 联想意图并精排候选，也可在管理页分批补全索引。
+除标题、网址和目录外，扩展会为书签建立“功能印象索引”。输入「看视频的网站」或「图片压缩」等用途描述即可在本地直接检索（支持 `Ctrl / ⌘ K` 聚焦）。本地未命中时可按 `Alt + Enter` 调用 AI 联想意图并精排候选，也可在管理页分批补全索引。
 
 <img src="pic/search.png" alt="在弹窗输入「看视频的网站」，找到哔哩哔哩和 YouTube 两个示例书签" width="360">
 
@@ -113,49 +125,30 @@ https://github.com/user-attachments/assets/6faf6945-2fd6-4d1b-834b-485e2d67c58c
 
 ## 🚀 安装与体验
 
-### 从 Release 安装
-
-> README 以 `master` 当前源码为准。Release 压缩包内的入口和功能以对应版本的发布说明为准。
-
-#### Chrome / Edge
-
-1. 前往 [最新 Release](https://github.com/waangzh/re-bookmarks/releases/latest) 下载 `re-bookmarks-v*.zip`。
-2. 解压压缩包。
-3. 打开 `chrome://extensions` 或 `edge://extensions`。
-4. 开启“开发者模式”，点击“加载已解压的扩展程序”。
-5. 选择解压后包含 `manifest.json` 的文件夹。
-6. 加载后可将工具栏中的 ReMarks 图标固定并点击，打开首次引导或弹窗即表示安装成功。
-
-#### Firefox
-
-1. 如果对应 Release 附带 Mozilla 已签名的 `re-bookmarks-firefox-v*.xpi`，在 Firefox 中打开该文件并确认安装。
-2. Firefox 140.0 以下不支持此版本。
-3. 未签名的 `dist-firefox/` 仅用于开发调试，可在 `about:debugging#/runtime/this-firefox` 临时加载。
-
-签名 XPI 依赖 Mozilla AMO 凭据（`web-ext sign --channel unlisted`）；自动化校验与签名流程见 [发布工作流](.github/workflows/release.yml)，平台权限与构建差异见 [架构说明](architecture.md#构建目标与平台差异)。
-
 ### 从源码构建
 
-环境要求：
+此功能分支尚未发布安装包。构建扩展需要以下环境。
 
 - Node.js 22（与发布工作流一致）
 - pnpm 10.25.0
 - Chrome、Edge 或 Firefox 140+
 
 ```bash
-git clone https://github.com/waangzh/re-bookmarks.git
+git clone --branch feat/mcp-bookmark-workspace https://github.com/yibanm/re-bookmarks.git
 cd re-bookmarks
-pnpm install
+corepack pnpm@10.25.0 install --frozen-lockfile
 npm run build:all
 ```
 
-构建完成后，Chromium 可加载产物位于 `dist/`（含 `dist/manifest.json`），Firefox 开发调试产物位于 `dist-firefox/`（含 `dist-firefox/manifest.json`）。Firefox 正式版安装前仍需完成 Mozilla 签名，命令参考 [发布工作流](.github/workflows/release.yml)。
+- **Edge / Chrome** 打开 `edge://extensions` 或 `chrome://extensions`，开启开发人员模式，点击「加载解压缩的扩展」，选择仓库中的 `dist` 文件夹。固定工具栏图标即可打开弹窗。
+- **连接本机助手** Windows Edge 可选装[本机宿主和 MCP 服务](mcp-server/README.md)。完成授权后，保持所配对的 Edge 配置文件运行。
+- **Firefox 140+** 打开 `about:debugging#/runtime/this-firefox`，临时加载 `dist-firefox/manifest.json`。正式安装需要 Mozilla 签名，详见[发布工作流](.github/workflows/release.yml)。
 
 <a id="usage"></a>
 
 ## 📖 使用流程
 
-安装后点击工具栏上的 ReMarks 图标完成首次引导。日常收藏和单条归档可在弹窗处理。需要批量整理时，可打开侧栏后按以下流程操作。
+安装后点击工具栏上的 richkobe Bookmarks 图标完成或跳过首次引导。日常收藏和单条归档可在弹窗处理。需要批量整理时，可打开侧栏后按以下流程操作。
 
 <img src="pic/usage_flow.png" alt="ReMarks 完整使用流程：首次使用扫描与试分类、准备整理、分阶段审核整理方案、执行与反馈四个阶段" width="100%">
 
@@ -171,6 +164,7 @@ npm run build:all
 
 ## 🔐 隐私与权限
 
+- Windows Edge 在用户开启 MCP 时才请求 `nativeMessaging`。本机助手能看到标题、目录和去掉凭据、查询参数、片段后的 HTTP(S) 网址。路径仍可能包含个人信息，所用助手可能把查询结果发送给模型服务。MCP 不提供历史记录、API Key 或备份。仅向可信助手开放。当前 Windows 用户的其他进程也能访问本机管道。
 - 测试 Provider 后，需主动允许发送分类数据；AI 请求可能包含书签信息、目录、分类偏好或网页元数据，具体取决于使用的功能。URL 默认移除 query 和 hash，只有开启“发送完整 URL”后才发送完整网址。请使用你信任的 AI 服务。
 - 设置、报告、备份和功能印象索引保存在本地。API Key 仅用于向所选服务商发送认证请求，不会写入整理报告、书签备份或导出文件；浏览历史不发送给 AI，常访问书签功能开启时才会请求可选的 `history` 权限。
 - 扩展使用书签、存储、当前标签页和侧栏等权限。网站访问权限用于 AI 接口、网页元数据和失效链接检测：Chrome / Edge 安装时授予，Firefox 按需请求。
@@ -245,6 +239,7 @@ src/
   options/         设置页入口
   styles/          Tailwind 入口与全局样式
 scripts/           Manifest 后处理、图标生成、演示录制与专项测试脚本
+mcp-server/        Node.js stdio 服务、Windows 原生宿主、安装脚本和独立测试
 tests/             按功能组织的回归测试
 public/icons/      扩展图标
 manifest.json      Chromium 开发态扩展清单

@@ -179,14 +179,10 @@
 .remarks-app :where(button, a, input, select, textarea) { -webkit-tap-highlight-color: transparent; }
 .remarks-app :where(button:disabled) { cursor: not-allowed; }
 .remarks-app .remarks-brand { display: flex; align-items: center; gap: 10px; color: var(--remarks-ink); text-decoration: none; min-width: 0; }
-.remarks-app .remarks-brand__mark { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; }
-.remarks-app .remarks-brand__mark img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.remarks-app .remarks-brand > span:last-child { min-width: 0; }
-.remarks-app .remarks-brand strong { display: block; font-size: 15px; font-weight: 700; letter-spacing: 0; line-height: 1.4; }
-.remarks-app .remarks-brand small { display: block; margin-top: 2px; color: var(--remarks-muted); font-size: 12px; font-weight: 400; line-height: 1.5; }
-.sidebar-shell .home-heading,
-.sidebar-shell .extension-page__heading > .remarks-brand { display: none; }
-.sidebar-shell .extension-page__heading .remarks-page-intro { margin-top: 0; }
+.remarks-app .remarks-brand__mark { display: block; width: 36px; height: 36px; flex-shrink: 0; object-fit: contain; }
+.remarks-app .remarks-brand strong { min-width: 0; font-size: 15px; font-weight: 700; letter-spacing: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.remarks-app .popup-home .remarks-brand { gap: 7px; }
+.remarks-app .popup-home .remarks-brand__mark { width: 32px; height: 32px; }
 
 /* 首页：搜索 → 当前主任务 → 持续维护。 */
 .remarks-app .sidebar-home.home-v2 { display: block; width: 100%; max-width: 460px; min-height: 100vh; box-sizing: border-box; padding: 24px 18px 18px; background: var(--remarks-paper); }
@@ -782,7 +778,6 @@ html:has(.bookmark-popup-window .popup-home) {
 .remarks-app .remarks-tool-directory > a > svg { width: 15px; height: 15px; color: var(--remarks-muted); flex-shrink: 0; transition: color 150ms ease, transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .remarks-app .onboarding { background: var(--remarks-paper); }
 .remarks-app .onboarding .onboarding__panel { border-radius: var(--remarks-radius-panel); border-color: var(--remarks-line); box-shadow: none; }
-.remarks-app .onboarding .onboarding__brand-mark { background: var(--remarks-blue-solid); color: var(--remarks-on-accent); border-radius: 12px; }
 .remarks-app .onboarding .onboarding__panel h1 { color: var(--remarks-ink); letter-spacing: 0; }
 .remarks-app .onboarding .onboarding__lead { color: var(--remarks-muted); }
 .remarks-app .onboarding .onboarding__primary { border-radius: var(--remarks-radius-control); box-shadow: none; transform: none; }
@@ -1088,25 +1083,7 @@ html:has(.bookmark-popup-window .popup-home) {
 .remarks-app .popup-header-icon-btn svg { width: 15px; height: 15px; }
 .remarks-app .popup-header-icon-btn:hover { background: var(--remarks-soft); border-color: var(--remarks-soft-border); color: var(--remarks-blue); }
 .remarks-app .popup-quick-shortcuts { display: grid; gap: 10px; margin-top: 14px; }
-.remarks-app .home-sidebar-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 32px;
-  padding: 5px 10px;
-  border: 1px solid var(--remarks-line-strong);
-  border-radius: var(--remarks-radius-control);
-  background: var(--remarks-surface);
-  color: var(--remarks-ink-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease;
-}
-.remarks-app .home-sidebar-button svg { width: 14px; height: 14px; flex-shrink: 0; }
-.remarks-app .home-sidebar-button:hover { background: var(--remarks-soft); border-color: var(--remarks-soft-border); color: var(--remarks-blue); }
-.remarks-app .home-sidebar-button:active { background: var(--remarks-soft-active); transform: scale(0.99); }
+.remarks-app .popup-header-icon-btn:active { background: var(--remarks-soft-active); transform: scale(0.99); }
 
 .remarks-app .popup-quick-stack {
   display: grid;

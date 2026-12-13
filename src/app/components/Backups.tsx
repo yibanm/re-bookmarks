@@ -49,6 +49,7 @@ function formatBackupTime(value: number) {
 }
 
 function getBackupKindLabel(kind: BookmarkBackup["kind"]) {
+  if (kind === "pre-proposal") return "应用提案前备份";
   if (kind === "invalid-delete") return "失效删除前备份";
   if (kind === "duplicate-delete") return "重复删除前备份";
   if (kind === "manual") return "手动备份";
@@ -117,28 +118,35 @@ function buildBackupFolderSummary(backup: BookmarkBackup) {
 
 export function Backups() {
   const { bookmarks, loadAll } = useAppStore();
-  const [backups, setBackups] = useState<BookmarkBackup[]>([]);
+  const [history, setHistory] = useState<BookmarkBackup[] | null>(null);
+  const [historyError, setHistoryError] = useState("");
   const [busyAction, setBusyAction] = useState<BusyAction>(null);
   const [message, setMessage] = useState("");
   const [messageTone, setMessageTone] = useState<NoticeTone>("success");
   const [restoreReport, setRestoreReport] = useState<BookmarkRestoreReport | null>(null);
   const [expandedBackupIds, setExpandedBackupIds] = useState<Set<string>>(new Set());
 
-  const latestBackup = backups[0] ?? null;
+  const latestBackup = history?.[0];
   const failedItems = restoreReport?.failedItems ?? [];
 
   const backupStats = useMemo(() => {
-    const manualCount = backups.filter((backup) => backup.kind === "manual").length;
+    if (!history) return null;
+    const manualCount = history.filter((backup) => backup.kind === "manual").length;
     return {
-      total: backups.length,
+      total: history.length,
       manualCount,
-      protectedCount: backups.filter((backup) => backup.kind === "pre-restore" || backup.kind === "pre-import").length,
+      protectedCount: history.filter((backup) => ["pre-restore", "pre-import", "pre-proposal"].includes(backup.kind)).length,
     };
-  }, [backups]);
+  }, [history]);
 
   const loadBackups = async () => {
-    const nextBackups = await getBackupHistory();
-    setBackups(nextBackups);
+    setHistoryError("");
+    try {
+      setHistory(await getBackupHistory());
+    } catch (error) {
+      setHistory(null);
+      setHistoryError(error instanceof Error ? error.message : "无法读取备份记录，请稍后重试");
+    }
   };
 
   const toggleBackupDetail = (backupId: string) => {
@@ -202,7 +210,7 @@ export function Backups() {
 
   const handleDeleteBackup = async (backup: BookmarkBackup) => {
     const confirmed = confirm(
-      `确认删除这份备份吗？\n\n备份时间：${formatBackupTime(backup.createdAt)}\n包含：${backup.bookmarkCount} 个书签、${backup.folderCount} 个文件夹\n\n删除后不能从 ReMarks 的备份记录中恢复这份备份。`
+      `确认删除这份备份吗？\n\n备份时间：${formatBackupTime(backup.createdAt)}\n包含：${backup.bookmarkCount} 个书签、${backup.folderCount} 个文件夹\n\n删除后不能从 richkobe Bookmarks 的备份记录中恢复这份备份。`
     );
     if (!confirmed) return;
 
@@ -240,7 +248,7 @@ export function Backups() {
             <button
               type="button"
               onClick={() => void handleCreateBackup()}
-              disabled={Boolean(busyAction)}
+              disabled={!history || Boolean(busyAction)}
               className="extension-page__primary-button"
             >
               <Archive className="w-4 h-4" />
@@ -260,12 +268,12 @@ export function Backups() {
           <div className="extension-section backup-summary-card backup-summary-card--green">
             <ShieldCheck className="backup-summary-card__icon" />
             <span>近期备份</span>
-            <strong>{backupStats.total} / {BACKUP_HISTORY_LIMIT}</strong>
+            <strong>{backupStats ? `${backupStats.total} / ${BACKUP_HISTORY_LIMIT}` : "—"}</strong>
           </div>
           <div className="extension-section backup-summary-card backup-summary-card--amber">
             <Clock className="backup-summary-card__icon" />
             <span>最新备份</span>
-            <strong>{latestBackup ? formatBackupTime(latestBackup.createdAt) : "暂无"}</strong>
+            <strong>{latestBackup ? formatBackupTime(latestBackup.createdAt) : history ? "暂无" : "—"}</strong>
           </div>
         </section>
 
@@ -277,14 +285,22 @@ export function Backups() {
                 恢复不会删除备份后新增的书签。
               </p>
             </div>
-            <span className="extension-pill">
+            {backupStats && <span className="extension-pill">
               手动 {backupStats.manualCount} / 保护点 {backupStats.protectedCount}
-            </span>
+            </span>}
           </div>
 
-          {backups.length > 0 ? (
+          {historyError ? (
+            <div className="extension-empty extension-empty--compact">
+              <AlertTriangle className="extension-empty__icon extension-empty__icon--amber" aria-hidden="true" />
+              <p role="alert">{historyError}</p>
+              <button type="button" className="extension-page__wide-secondary" onClick={() => void loadBackups()}>重试</button>
+            </div>
+          ) : !history ? (
+            <div role="status" className="extension-empty extension-empty--compact">正在读取备份记录…</div>
+          ) : history.length > 0 ? (
             <div className="backup-card-list">
-              {backups.map((backup, index) => {
+              {history.map((backup, index) => {
                 const isExpanded = expandedBackupIds.has(backup.id);
                 const detail = buildBackupFolderSummary(backup);
 

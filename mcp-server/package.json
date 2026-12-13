@@ -1,0 +1,19 @@
+{
+  "name": "remarks-bookmarks-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build:native-host": "cd native-host && dotnet build --configuration Release",
+    "install:edge-host": "powershell -NoProfile -ExecutionPolicy Bypass -File ./install-edge-host.ps1",
+    "start": "node ./src/server.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.5.0",
+    "zod": "4.2.0"
+  }
+}

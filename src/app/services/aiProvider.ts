@@ -353,7 +353,7 @@ function findBalancedJsonEnd(content: string, start: number) {
 }
 
 function debugAI(label: string, payload: unknown) {
-  console.debug(`[ReMarks AI] ${label}`, payload);
+  console.debug(`[richkobe Bookmarks AI] ${label}`, payload);
 }
 
 function normalizeKeywords(value: unknown, limit = 6) {

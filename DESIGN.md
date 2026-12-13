@@ -1,9 +1,11 @@
-# ReMarks 设计规范
+# richkobe Bookmarks 设计规范
 
-ReMarks 共用 Popup、浏览器侧栏和 Options 三种页面入口。设计优先让用户识别当前任务、下一步和操作后果，布局、分组与明确的动词文案承担引导。浏览器入口和数据边界见[架构](architecture.md)。
+richkobe Bookmarks 共用 Popup、浏览器侧栏和 Options 三种页面入口。工作台与提案审核在 Options 新标签页中打开。设计优先让用户识别当前任务、下一步和操作后果。浏览器入口和数据边界见[架构](architecture.md)。
 
 ## 视觉与布局
 
+- [品牌图标](logo/richkobe-bookmarks.svg)采用蓝色书签、白色小写 r 和青色叠页。用 `node scripts/generate-icons.mjs` 生成 16、32、48 和 128 像素图标。页面通过 [AppBrand](src/app/components/AppBrand.tsx) 复用图标与名称，在 360px 弹窗中保留完整名称。
+- [工作台](src/styles/bookmark-workspace.css)在宽视口并列展示目录、列表和详情。窄视口保留明确的返回路径。审核页将原值、目标值和受影响的条目放在确认按钮旁，敏感操作需要再次确认。
 - 使用 [redesign.css](src/styles/redesign.css) 的 `--remarks-*` 语义令牌。全局色彩令牌与暗色覆盖放在 `:root`，供挂载到 `body` 的 Dialog、菜单和通知浮层继承。改色时检查浅色和深色中的文本、边界、悬停与焦点对比。
 - 页面画布、内容卡片、弱底纹和浮层各有表面语义。列表可用一层容器和行间分隔线组织。嵌套组优先用分隔、留白或底纹表达，避免叠加边框、装饰色线和普通卡片阴影。子控件圆角随外层与内边距收敛，复用面板、控件和内层令牌。
 - 蓝色用于主操作与强调，绿色用于成功，琥珀色用于待处理或提醒，红色用于错误和破坏性操作。状态和选中范围同时通过文本、图标或控件反馈表达。

@@ -266,16 +266,32 @@ export async function createBookmarkInFolder(parentId: string, title: string, ur
   return createBookmarkNode({ parentId, title, url, index });
 }
 
-export async function updateBookmark(id: string, title: string, url: string, allowProtected = false) {
+export async function updateBookmark(
+  id: string,
+  title: string,
+  url: string,
+  allowProtected = false,
+  expected?: Pick<BrowserBookmarkNode, "parentId" | "title" | "url">,
+) {
   if (!hasChromeBookmarks()) return null;
   if (!allowProtected) {
     const { tree, index } = await getCurrentWhitelist();
     const reason = protectedNodeReason(id, tree, index);
     if (reason) throw new Error(reason + "，请先从白名单解除保护");
   }
+  if (expected) {
+    const current = await getBookmark(id);
+    if (!current?.url || current.unmodifiable || current.parentId !== expected.parentId ||
+        current.title !== expected.title || current.url !== expected.url) {
+      throw new Error("书签或目录已变化，请重新提交提案");
+    }
+  }
+  const changes: { title?: string; url?: string } = {};
+  if (!expected || title !== expected.title) changes.title = title;
+  if (!expected || url !== expected.url) changes.url = url;
 
   return new Promise<chrome.bookmarks.BookmarkTreeNode>((resolve, reject) => {
-    chrome.bookmarks.update(id, { title, url }, (node) => {
+    chrome.bookmarks.update(id, changes, (node) => {
       if (chrome.runtime.lastError) {
         reject(new Error(chrome.runtime.lastError.message));
         return;

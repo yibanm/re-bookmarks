@@ -2448,7 +2448,7 @@ export function ManageBookmarks() {
         {!taskMode && (
           <details className="bookmark-whitelist-panel" open={searchParams.get("view") === "whitelist" || undefined}>
             <summary><ShieldCheck className="w-4 h-4" />白名单 <span>{whitelistEntries.length} 条规则</span></summary>
-            <p>ReMarks 会跳过受保护项目的整理、推荐和清理，并限制编辑、移动和删除。保护文件夹时也保护其中的书签和子文件夹。点击旁边的盾牌可添加保护，也可在这里解除保护。</p>
+            <p>richkobe Bookmarks 会跳过受保护项目的整理、推荐和清理，并限制编辑、移动和删除。保护文件夹时也保护其中的书签和子文件夹。点击旁边的盾牌可添加保护，也可在这里解除保护。</p>
             {whitelistEntries.length > 0 && (
               <>
                 <input type="search" className="extension-control bookmark-whitelist-search"

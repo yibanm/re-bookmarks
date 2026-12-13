@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import {
   ArrowRight,
   ChevronRight,
+  Columns3,
   Folder,
   Globe2,
   LoaderCircle,
@@ -28,6 +29,7 @@ import { useDeepImpressionSearch } from "../hooks/useDeepImpressionSearch";
 import { useDuplicateBookmarkIgnores, useLinkHealthBookmarkIgnores } from "../hooks/useDuplicateBookmarkIgnores";
 import { useAppStore } from "../store/useAppStore";
 import { PopupQuickCard } from "./PopupQuickCard";
+import { AppBrand } from "./AppBrand";
 import { SearchKeywordDropdown } from "./SearchKeywordDropdown";
 import { ScrollEdges } from "./ScrollEdges";
 import { getCurrentPage, getHomeTaskVisual } from "./SidebarHome";
@@ -377,27 +379,24 @@ export function PopupHome() {
   return (
     <main ref={homeRef} className="sidebar-home home-v2 home-v2--compact popup-home">
       <header className="home-heading">
-        <Link to="/home" className="remarks-brand" aria-label="ReMarks 首页">
-          <span className="remarks-brand__mark">
-            <img src="../icons/icon48.png" alt="" />
-          </span>
-          <span>
-            <strong>ReMarks</strong>
-          </span>
-        </Link>
+        <AppBrand />
         <div className="popup-header-actions">
+          <a href="../options/index.html#/workspace" className="popup-header-icon-btn" target="_blank" rel="noopener noreferrer"
+            aria-label="在新标签页打开书签工作台" title="书签工作台（新标签页）">
+            <Columns3 aria-hidden="true" />
+          </a>
           <Link to="/options" className="popup-header-icon-btn" aria-label="设置" title="设置">
             <Settings aria-hidden="true" />
           </Link>
           {sidebarAvailable && (
             <button
               type="button"
-              className="home-sidebar-button"
+              className="popup-header-icon-btn"
               onClick={() => void handleOpenSidebar()}
+              aria-label="打开侧边栏"
               title="在浏览器侧边栏中打开全部功能"
             >
               <PanelRightOpen aria-hidden="true" />
-              <span>侧边栏</span>
             </button>
           )}
         </div>
@@ -407,6 +406,7 @@ export function PopupHome() {
         currentPage={currentPage}
         bookmarks={bookmarks}
         pendingRecommendations={pendingRecommendations}
+        hasApiKey={Boolean(settings.provider.apiKey.trim())}
         maxNestingLevel={settings.maxNestingLevel}
         onRefresh={loadAll}
         onCurrentPageSaved={(url) => setCurrentPage((page) => (page?.url === url ? { ...page, saved: true } : page))}

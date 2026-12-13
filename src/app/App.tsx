@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { HashRouter, Routes, Route, useLocation, useNavigate } from "react-router";
 import { SidebarHome } from "./components/SidebarHome";
 import { PopupHome } from "./components/PopupHome";
+import { PRODUCT_NAME } from "./components/AppBrand";
 import { Options } from "./components/Options";
 import { Preview } from "./components/Preview";
 import { Report } from "./components/Report";
@@ -21,6 +22,8 @@ import {
 } from "./services/sidePanel";
 import { useAppStore } from "./store/useAppStore";
 
+const WorkspacePage = lazy(() => import("./components/WorkspaceReview"));
+
 type AppProps = {
   defaultView?: "popup" | "options" | "sidebar";
 };
@@ -34,6 +37,17 @@ function AppRoutes({ defaultView = "popup" }: AppProps) {
   const isPopupHome = defaultView === "popup" && ["/", "/home"].includes(location.pathname);
   const isPopupWindow = defaultView === "popup";
   const isSidebarWindow = defaultView === "sidebar";
+
+  useEffect(() => {
+    const titles: Record<string, string> = {
+      "/": defaultView === "options" && settings.onboardingCompleted ? "设置" : "",
+      "/options": "设置",
+      "/workspace": "书签工作台",
+      "/workspace/review": "提案审核",
+    };
+    const title = titles[location.pathname];
+    document.title = title ? `${PRODUCT_NAME} - ${title}` : PRODUCT_NAME;
+  }, [defaultView, location.pathname, settings.onboardingCompleted]);
 
   useEffect(() => {
     void loadSettings();
@@ -87,6 +101,10 @@ function AppRoutes({ defaultView = "popup" }: AppProps) {
         : <PopupHome />
     : <Onboarding defaultView={defaultView} />;
 
+  const workspace = <Suspense fallback={<p role="status" className="extension-empty">正在打开书签工作台…</p>}>
+    <WorkspacePage />
+  </Suspense>;
+
   return (
     <div
       className={
@@ -109,6 +127,8 @@ function AppRoutes({ defaultView = "popup" }: AppProps) {
         <Route path="/recommendations" element={<Recommendations />} />
         <Route path="/history" element={<History />} />
         <Route path="/manage" element={<ManageBookmarks />} />
+        <Route path="/workspace" element={workspace} />
+        <Route path="/workspace/review" element={workspace} />
         <Route path="/habits" element={<HabitPresets />} />
         <Route path="/backups" element={<Backups />} />
         <Route path="/import" element={<ImportBookmarks />} />

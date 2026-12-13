@@ -1,4 +1,5 @@
 import { initializeActionEntry } from "@/app/services/actionEntry";
+import { initializeMcpBridge } from "./mcpBridge";
 import { createPendingRecommendation, getPendingRecommendationAnalysisBookmarkIds } from "@/app/services/organizer";
 import { handleLinkHealthScanMessage, isLinkHealthScanMessage } from "@/app/services/bookmarkTasks";
 import { handlePreviewTaskMessage, isPreviewTaskMessage } from "@/app/services/previewTask";
@@ -39,6 +40,7 @@ chrome.bookmarks.onRemoved.addListener((id) => {
 void updateRecommendationBadge();
 
 initializeActionEntry();
+initializeMcpBridge();
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (isPendingAnalysisStatusMessage(message)) {

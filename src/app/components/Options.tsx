@@ -3,6 +3,7 @@ import { Select } from "./Select";
 import { Switch } from "./Switch";
 import { AIProtocolFields } from "./AIProtocolFields";
 import { ModelOptionsList } from "./ModelOptionsList";
+import { McpSettings } from "./McpSettings";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import {
@@ -546,6 +547,8 @@ export function Options() {
             )}
           </div>
         </section>
+
+        <McpSettings />
 
         <div className="settings-navigation">
         <section className="extension-section settings-section settings-section--expert">

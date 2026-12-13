@@ -28,6 +28,7 @@ import { clearPreviewPlan } from "../services/storage";
 import { useAppStore } from "../store/useAppStore";
 import { Select } from "./Select";
 import { AIProtocolFields } from "./AIProtocolFields";
+import { AppBrand, PRODUCT_NAME } from "./AppBrand";
 import { filterAvailableBookmarks, getCurrentWhitelist, type WhitelistIndex } from "../services/whitelist";
 
 type OnboardingProps = {
@@ -366,8 +367,7 @@ export function Onboarding({ defaultView = "popup" }: OnboardingProps) {
     <main className={`onboarding onboarding--${defaultView}`}>
       <div className="onboarding__shell">
         <header className="onboarding__brand">
-          <span className="onboarding__brand-mark"><Sparkles aria-hidden="true" /></span>
-          <span>ReMarks</span>
+          <AppBrand linkHome={false} />
           <button type="button" onClick={() => void completeOnboarding("home")}>跳过引导</button>
         </header>
 
@@ -383,7 +383,7 @@ export function Onboarding({ defaultView = "popup" }: OnboardingProps) {
           <section className="onboarding__panel">
             <div className="onboarding__eyebrow"><ScanSearch aria-hidden="true" /> 第一步：扫描</div>
             <h1>先看看你的书签现状</h1>
-            <p className="onboarding__lead">ReMarks 已在本地扫描书签，不会上传浏览历史。</p>
+            <p className="onboarding__lead">{PRODUCT_NAME} 已在本地扫描书签，不会上传浏览历史。</p>
             <div className="onboarding__metrics">
               <div className="onboarding__metric onboarding__metric--hero">
                 <BookOpenCheck aria-hidden="true" />
@@ -590,7 +590,7 @@ export function Onboarding({ defaultView = "popup" }: OnboardingProps) {
             <span className="onboarding__finish-mark"><CheckCircle2 aria-hidden="true" /></span>
             <div className="onboarding__eyebrow">第四步：完整整理</div>
             <h1>继续检查完整整理方案</h1>
-            <p className="onboarding__lead">你已认可或修正代表样本。下一页会重新生成完整整理方案；只有再次确认后，ReMarks 才会创建备份并移动书签。</p>
+            <p className="onboarding__lead">你已认可或修正代表样本。下一页会重新生成完整整理方案，只有再次确认后，{PRODUCT_NAME} 才会创建备份并移动书签。</p>
             <div className="onboarding__finish-summary">
               <span><BookOpenCheck aria-hidden="true" />可整理书签<strong>{stats.organizable}</strong></span>
               <span><ShieldCheck aria-hidden="true" />确认前不会移动<strong>安全预览</strong></span>
