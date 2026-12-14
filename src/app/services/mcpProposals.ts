@@ -1,4 +1,4 @@
-import { createProposalBackup } from "./backups";
+import { createManualBackup, createProposalBackup } from "./backups";
 import {
   createBookmarkInFolder, createFolderInFolder, getBookmarkTree, isBookmarkFolder,
   isSeparatorNode, moveBookmark, removeBookmark, updateBookmark, type BrowserBookmarkNode,
@@ -12,7 +12,7 @@ export const MCP_PROPOSALS_STORAGE_KEY = "remarks.mcpProposals";
 const MAX_PROPOSALS = 100;
 const MAX_AGE = 30 * 24 * 60 * 60 * 1000;
 const INTERRUPTED_WITHOUT_LOCK_AFTER = 5 * 60 * 1000;
-const MAX_BATCH = 20;
+export const MAX_BOOKMARK_BATCH = 20;
 const MAX_PAGE_BYTES = 400_000;
 const encoder = new TextEncoder();
 
@@ -21,13 +21,9 @@ type Snapshot = { id?: string; parentId: string; title: string; url?: string; pa
 type Entry = { node: BrowserBookmarkNode; path: string[]; managed: boolean };
 export type McpBookmarkAction = "create" | "create-folder" | "rename" | "move" | "delete";
 export type McpProposalStatus = "pending" | "applying" | "rejected" | "applied" | "partial" | "failed" | "expired";
-export type McpProposal = {
-  id: string;
+export type WorkspaceChange = {
   action: McpBookmarkAction;
-  status: McpProposalStatus;
   createdAt: number;
-  updatedAt: number;
-  source: "mcp" | "workspace";
   bookmarkIds: string[];
   items: Snapshot[];
   targetParentId?: string;
@@ -35,6 +31,14 @@ export type McpProposal = {
   targetPath?: string[];
   newTitle?: string;
   newUrl?: string;
+};
+export type McpProposal = WorkspaceChange & {
+  id: string;
+  status: McpProposalStatus;
+  updatedAt: number;
+  source: "mcp" | "workspace";
+  remoteDeviceId?: string;
+  remoteDeviceName?: string;
   error?: string;
   backupId?: string;
   succeededCount?: number;
@@ -84,7 +88,7 @@ async function capture(input: Input) {
   const creating = action === "create" || action === "create-folder";
   const { tree, index } = await getCurrentWhitelist();
   const entries = catalog(tree);
-  const change: Pick<McpProposal, "action" | "bookmarkIds" | "items" | "targetParentId" | "targetParentTitle" | "targetPath" | "newTitle" | "newUrl"> = {
+  const change: Omit<WorkspaceChange, "createdAt"> = {
     action, bookmarkIds: [], items: [],
   };
   if (creating || action === "move") {
@@ -105,8 +109,8 @@ async function capture(input: Input) {
   }
   if (input.bookmarkId !== undefined && input.bookmarkIds !== undefined) throw new Error("请只指定 bookmarkId 或 bookmarkIds 其中一项");
   const rawIds = input.bookmarkIds === undefined ? [input.bookmarkId] : input.bookmarkIds;
-  if (!Array.isArray(rawIds) || !rawIds.length || rawIds.length > MAX_BATCH || (action === "rename" && rawIds.length !== 1)) {
-    throw new Error(`修改只接受单个书签，移动或删除可选 1 至 ${MAX_BATCH} 个书签`);
+  if (!Array.isArray(rawIds) || !rawIds.length || rawIds.length > MAX_BOOKMARK_BATCH || (action === "rename" && rawIds.length !== 1)) {
+    throw new Error(`修改只接受单个书签，移动或删除可选 1 至 ${MAX_BOOKMARK_BATCH} 个书签`);
   }
   change.bookmarkIds = rawIds.map(id => text(id, "书签 ID"));
   if (new Set(change.bookmarkIds).size !== change.bookmarkIds.length) throw new Error("书签 ID 重复");
@@ -158,16 +162,20 @@ function saveQueue(records: McpProposal[]) {
   return setStorageValue(MCP_PROPOSALS_STORAGE_KEY, records);
 }
 
-function submit(input: Input, source: McpProposal["source"]) {
+function prependRecord(records: McpProposal[], proposal: McpProposal) {
+  const active = records.filter(item => ["pending", "applying"].includes(item.status));
+  if (active.length >= MAX_PROPOSALS) throw new Error("提案队列已满，请先审核现有提案");
+  const history = records.filter(item => !active.includes(item) && Date.now() - item.updatedAt < MAX_AGE);
+  return [proposal, ...active, ...history.slice(0, MAX_PROPOSALS - active.length - 1)];
+}
+
+function submit(input: Input, source: McpProposal["source"], device?: { remoteDeviceId: string; remoteDeviceName: string }) {
   return withStorageMutation(MCP_PROPOSALS_STORAGE_KEY, async () => {
     const records = await readLockedQueue();
     const change = await capture(input);
     const now = Date.now();
-    const proposal: McpProposal = { ...change, id: crypto.randomUUID(), source, status: "pending", createdAt: now, updatedAt: now };
-    const active = records.filter(item => ["pending", "applying"].includes(item.status));
-    if (active.length >= MAX_PROPOSALS) throw new Error("提案队列已满，请先审核现有提案");
-    const history = records.filter(item => !active.includes(item) && now - item.updatedAt < MAX_AGE);
-    await saveQueue([proposal, ...active, ...history.slice(0, MAX_PROPOSALS - active.length - 1)]);
+    const proposal: McpProposal = { ...change, ...device, id: crypto.randomUUID(), source, status: "pending", createdAt: now, updatedAt: now };
+    await saveQueue(prependRecord(records, proposal));
     return proposal;
   });
 }
@@ -186,7 +194,7 @@ export function cancelMcpProposal(id: string, fromAssistant = false) {
   return withStorageMutation(MCP_PROPOSALS_STORAGE_KEY, async () => {
     const records = await readLockedQueue();
     const proposal = pending(records, id);
-    if (fromAssistant && proposal.source !== "mcp") throw new Error("助手只能撤回 MCP 提案");
+    if (fromAssistant && (proposal.source !== "mcp" || proposal.remoteDeviceId)) throw new Error("助手只能撤回本机 MCP 提案");
     proposal.status = "rejected";
     proposal.updatedAt = Date.now();
     await saveQueue(records);
@@ -194,7 +202,7 @@ export function cancelMcpProposal(id: string, fromAssistant = false) {
   });
 }
 
-async function recheck(proposal: McpProposal, items: Snapshot[]) {
+async function recheck(proposal: WorkspaceChange, items: Snapshot[]) {
   if (Date.now() - proposal.createdAt >= MAX_AGE) throw new Error("提案已过期");
   const current = await capture({
     action: proposal.action, bookmarkIds: items.map(item => item.id), title: proposal.newTitle,
@@ -202,12 +210,13 @@ async function recheck(proposal: McpProposal, items: Snapshot[]) {
   });
   const identity = (item: Snapshot) => [item.id, item.title, item.url, item.parentId, item.path];
   if (JSON.stringify(current.items.map(identity)) !== JSON.stringify(items.map(identity)) ||
-      JSON.stringify(current.targetPath) !== JSON.stringify(proposal.targetPath)) {
-    throw new Error("书签或目录已变化，请重新提交提案");
+      JSON.stringify(current.targetPath) !== JSON.stringify(proposal.targetPath) ||
+      current.newTitle !== proposal.newTitle || current.newUrl !== proposal.newUrl) {
+    throw new Error("书签或目录已变化，请重新检查后再操作");
   }
 }
 
-async function executeItem(proposal: McpProposal, item: Snapshot) {
+async function executeItem(proposal: WorkspaceChange, item: Snapshot) {
   await recheck(proposal, [item]);
   switch (proposal.action) {
     case "create": return createBookmarkInFolder(item.parentId, item.title, item.url!);
@@ -218,33 +227,65 @@ async function executeItem(proposal: McpProposal, item: Snapshot) {
   }
 }
 
+function isSensitive(change: WorkspaceChange) {
+  return change.action === "delete" || (change.action === "rename" && change.items[0].url !== change.newUrl);
+}
+
+async function executeWithBackup(proposal: McpProposal, records: McpProposal[], backupFactory: typeof createProposalBackup) {
+  await recheck(proposal, proposal.items);
+  const backup = await backupFactory().catch(() => { throw new Error("无法保存备份，未更改书签。请检查本机存储空间后重试。"); });
+  proposal.backupId = backup.id;
+  proposal.status = "applying";
+  proposal.updatedAt = Date.now();
+  await saveQueue(records);
+  const failures: NonNullable<McpProposal["failures"]> = [];
+  for (const item of proposal.items) {
+    try {
+      await executeItem(proposal, item);
+    } catch (error) {
+      failures.push({ id: item.id ?? item.parentId, message: error instanceof Error ? error.message : "执行失败" });
+    }
+  }
+  proposal.failures = failures;
+  proposal.succeededCount = proposal.items.length - failures.length;
+  proposal.status = failures.length === 0 ? "applied" : proposal.succeededCount ? "partial" : "failed";
+  proposal.updatedAt = Date.now();
+  if (failures.length) proposal.error = `${failures.length} 项未能执行，请核对失败原因和备份`;
+  await saveQueue(records).catch(() => { throw new Error("执行结果写入失败，请先核对书签和备份，勿重复提交"); });
+  return proposal;
+}
+
 export function applyMcpProposal(id: string, sensitiveConfirmed = false) {
   return withStorageMutation(MCP_PROPOSALS_STORAGE_KEY, async () => {
     const records = await readLockedQueue();
     const proposal = pending(records, id);
-    const changesUrl = proposal.action === "rename" && proposal.items[0].url !== proposal.newUrl;
-    if ((proposal.action === "delete" || changesUrl) && sensitiveConfirmed !== true) throw new Error("此操作需要再次确认");
-    await recheck(proposal, proposal.items);
-    const backup = await createProposalBackup().catch(() => { throw new Error("无法保存备份，未更改书签。请检查本机存储空间后重试。"); });
-    proposal.backupId = backup.id;
-    proposal.status = "applying";
-    proposal.updatedAt = Date.now();
-    await saveQueue(records);
-    const failures: NonNullable<McpProposal["failures"]> = [];
-    for (const item of proposal.items) {
-      try {
-        await executeItem(proposal, item);
-      } catch (error) {
-        failures.push({ id: item.id ?? item.parentId, message: error instanceof Error ? error.message : "执行失败" });
-      }
+    if (isSensitive(proposal) && sensitiveConfirmed !== true) throw new Error("此操作需要再次确认");
+    return executeWithBackup(proposal, records, createProposalBackup);
+  });
+}
+
+export async function prepareWorkspaceChange(input: Input): Promise<WorkspaceChange> {
+  return { ...await capture(input), createdAt: Date.now() };
+}
+
+export function needsWorkspaceConfirmation(change: WorkspaceChange) {
+  return isSensitive(change) || change.items.length > 1;
+}
+
+export function applyWorkspaceChange(change: WorkspaceChange, confirmed = false) {
+  return withStorageMutation(MCP_PROPOSALS_STORAGE_KEY, async () => {
+    if (!needsWorkspaceConfirmation(change)) {
+      await executeItem(change, change.items[0]);
+      return { succeededCount: 1, failures: [] };
     }
-    proposal.failures = failures;
-    proposal.succeededCount = proposal.items.length - failures.length;
-    proposal.status = failures.length === 0 ? "applied" : proposal.succeededCount ? "partial" : "failed";
-    proposal.updatedAt = Date.now();
-    if (failures.length) proposal.error = `${failures.length} 项未能执行，请核对失败原因和备份`;
-    await saveQueue(records).catch(() => { throw new Error("执行结果写入失败，请先核对书签和备份，勿重复提交"); });
-    return proposal;
+    if (confirmed !== true) throw new Error("请先预览并确认更改");
+    const record: McpProposal = {
+      ...change, id: crypto.randomUUID(), source: "workspace", status: "applying", updatedAt: Date.now(),
+    };
+    const records = prependRecord(await readLockedQueue(), record);
+    const result = await executeWithBackup(record, records, createManualBackup);
+    if (result.status === "failed") throw new Error(result.failures?.[0]?.message || "执行失败，请查看执行记录");
+    return { succeededCount: result.succeededCount!, failures: result.failures! };
   });
 }
 
@@ -276,9 +317,17 @@ function proposalReceipt({ id, action, status, createdAt, updatedAt, items, succ
 export async function handleMcpRequest(method: string, input: unknown) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("请求参数必须为对象");
   const request = input as Input;
+  const device = (request.remoteDeviceId !== undefined || request.remoteDeviceName !== undefined) ? {
+    remoteDeviceId: text(request.remoteDeviceId, "设备 ID"),
+    remoteDeviceName: text(request.remoteDeviceName, "设备名称"),
+  } : undefined;
+  if (device && !["mcp.bookmarks.status", "mcp.bookmarks.list", "mcp.bookmarks.get", "mcp.bookmarks.propose"].includes(method)) {
+    throw new Error("局域网助手仅可读取书签和提交提案");
+  }
+  const belongsToCaller = (item: McpProposal) => item.source === "mcp" && item.remoteDeviceId === device?.remoteDeviceId;
   switch (method) {
     case "mcp.bookmarks.status": {
-      const pendingProposals = (await getMcpProposals(false)).filter(item => item.source === "mcp").length;
+      const pendingProposals = (await getMcpProposals(false)).filter(belongsToCaller).length;
       return { connected: true, protocolVersion: 1, pendingProposals };
     }
     case "mcp.bookmarks.list": {
@@ -301,12 +350,12 @@ export async function handleMcpRequest(method: string, input: unknown) {
     }
     case "mcp.bookmarks.propose": {
       if (request.action === "delete" && request.confirmDelete !== true) throw new Error("删除提案需明确设置 confirmDelete");
-      return proposalReceipt(await submit(request, "mcp"));
+      return proposalReceipt(await submit(request, "mcp", device));
     }
     case "mcp.bookmarks.proposals.list": {
       if (request.status !== undefined && request.status !== "pending" && request.status !== "all") throw new Error("提案状态参数无效");
       const records = await getMcpProposals(request.status === "all");
-      return page(records.filter(item => item.source === "mcp").map(proposalReceipt), request);
+      return page(records.filter(belongsToCaller).map(proposalReceipt), request);
     }
     case "mcp.bookmarks.proposals.cancel": return proposalReceipt(await cancelMcpProposal(text(request.proposalId, "proposalId"), true));
     default: throw new Error("MCP 方法不可用");

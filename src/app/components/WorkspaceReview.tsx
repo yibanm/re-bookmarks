@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, NavLink, useMatch, useSearchParams } from "react-router";
-import { Archive, Bookmark, CheckCircle2, ClipboardCheck, Settings, ShieldCheck } from "lucide-react";
-import { applyMcpProposal, cancelMcpProposal, createWorkspaceProposal, getMcpProposals, MCP_PROPOSALS_STORAGE_KEY, type McpProposal } from "../services/mcpProposals";
+import { Link, useMatch, useSearchParams } from "react-router";
+import { Archive, CheckCircle2, ShieldCheck } from "lucide-react";
+import { applyMcpProposal, cancelMcpProposal, getMcpProposals, MCP_PROPOSALS_STORAGE_KEY, type McpProposal } from "../services/mcpProposals";
 import { BookmarkWorkspace } from "./BookmarkWorkspace";
-import { PageHeading } from "./PageHeading";
 import { PreviewDialog } from "./PreviewDialog";
 import { TopNotice, TopNotices, type NoticeTone } from "./TopNotice";
 import "../../styles/bookmark-workspace.css";
@@ -85,7 +84,7 @@ export function WorkspaceReview({ proposals, refresh, notify }: ReviewProps) {
           <h2>{actions[proposal.action]}（{proposal.items.length} 项）</h2>
           <span className={`ws-status is-${proposal.status}`}>{statuses[proposal.status]}</span>
         </header>
-        <p className="ws-muted">{proposal.source === "mcp" ? "MCP 助手" : "书签工作台"}　{pending ? "提交于" : "更新于"} {new Date(pending ? proposal.createdAt : proposal.updatedAt).toLocaleString("zh-CN")}</p>
+        <p className="ws-muted">{proposal.remoteDeviceName ? <>局域网 MCP　<bdi>{proposal.remoteDeviceName}</bdi></> : proposal.source === "mcp" ? "本机 MCP 助手" : "书签库"}　{pending ? "提交于" : "更新于"} {new Date(pending ? proposal.createdAt : proposal.updatedAt).toLocaleString("zh-CN")}</p>
         <ProposalDetails proposal={proposal} />
         {proposal.status === "applying" && <p className="ws-muted">正在等待执行结果。如果浏览器曾意外关闭，请先核对书签和备份，避免重复提交。</p>}
         {proposal.status === "expired" && <p className="ws-muted">这份提案已过期，需要重新提交。</p>}
@@ -160,23 +159,11 @@ export default function WorkspacePage() {
   }
 
   const pending = proposals?.filter((proposal) => proposal.status === "pending").length;
-  return <main className="extension-page remarks-bookmark-workspace">
-    <header className="ws-heading">
-      <PageHeading title="书签工作台" />
-      <nav aria-label="工作台导航">
-        <NavLink to="/workspace" end><Bookmark aria-hidden="true" />书签库</NavLink>
-        <NavLink to="/workspace/review"><ClipboardCheck aria-hidden="true" />提案审核{!error && pending !== undefined && <span>{pending}</span>}</NavLink>
-        <Link to="/options"><Settings aria-hidden="true" />设置</Link>
-      </nav>
-    </header>
-    {error && <p role="alert" className="ws-error">读取提案失败　{error}　<button type="button" onClick={refresh}>重试</button></p>}
-    {reviewing ? !error && (proposals ? <WorkspaceReview proposals={proposals} refresh={refresh} notify={notify} /> : <p role="status">正在读取提案…</p>)
-      : <BookmarkWorkspace onPropose={async (proposal) => {
-        await createWorkspaceProposal(proposal);
-        notify("提案已保存，批准前不会修改书签。", "success");
-        await refresh();
-      }} />}
+  return <main className="remarks-bookmark-workspace">
+    <BookmarkWorkspace reviewing={reviewing} pending={!error ? pending : undefined} notify={notify}
+      reviewError={error && <p role="alert" className="ws-error">读取提案失败　{error}　<button type="button" onClick={refresh}>重试</button></p>}
+      review={!error && (proposals ? <WorkspaceReview proposals={proposals} refresh={refresh} notify={notify} /> : <p role="status">正在读取提案…</p>)} />
     {notice && <TopNotices><TopNotice key={notice.id} message={notice.message} tone={notice.tone}
-      action={!reviewing && <Link to="/workspace/review">查看提案</Link>} /></TopNotices>}
+      action={!reviewing && notice.tone === "error" && <Link to="/workspace/review?view=history">执行记录</Link>} /></TopNotices>}
   </main>;
 }

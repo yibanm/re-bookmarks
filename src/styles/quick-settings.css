@@ -1,0 +1,121 @@
+.remarks-app :is(.quick-settings, .quick-guide) { background: var(--remarks-paper); }
+.remarks-app .quick-settings.extension-page .extension-page__inner {
+  display: grid;
+  grid-template-columns: 204px minmax(0, 1fr);
+  align-items: start;
+  gap: 24px 32px;
+  width: min(100%, 1000px);
+  padding: 30px 28px;
+  margin: auto;
+}
+.remarks-app .quick-settings .extension-page__inner > * { margin: 0; min-width: 0; }
+.remarks-app .quick-settings.extension-page .extension-page__header { grid-column: 1 / -1; margin: 0; }
+.remarks-app .quick-settings.extension-page .extension-page__heading { display: grid; grid-template-columns: 204px minmax(0, 1fr); gap: 32px; align-items: center; }
+.remarks-app .quick-settings .remarks-page-intro { margin: 0; padding: 0; border: 0; }
+.remarks-app .quick-settings .extension-page__title { font-size: 23px; font-weight: 650; }
+.quick-settings-nav {
+  position: sticky;
+  top: 20px;
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--remarks-line);
+  border-radius: 14px;
+  background: var(--remarks-surface);
+}
+.remarks-app :is(.quick-settings-nav, .quick-settings-links, .quick-welcome-options) > :is(button, a) {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  padding: 11px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-decoration: none;
+  color: var(--remarks-ink-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.quick-settings-nav :is(button, a) svg, .quick-settings-links svg, .quick-welcome button svg { width: 18px; height: 18px; flex: none; stroke-width: 1.8; }
+.quick-settings-nav a svg:last-child, .quick-settings-links svg:last-child, .quick-welcome-options svg:last-child { margin-left: auto; color: var(--remarks-muted); width: 15px; height: 15px; }
+.remarks-app :is(.quick-settings-nav, .quick-settings-links, .quick-welcome-options) > :is(button, a):hover { background: var(--remarks-surface-hover); color: var(--remarks-blue); }
+.remarks-app .quick-settings-nav > [aria-pressed="true"] { color: var(--remarks-blue); background: var(--remarks-soft); font-weight: 650; }
+.quick-settings-nav a:first-of-type { margin-bottom: 8px; }
+.quick-settings-nav a:nth-of-type(2) { position: relative; }
+.quick-settings-nav a:nth-of-type(2)::before { content: ""; position: absolute; top: -6px; left: 6px; right: 6px; border-top: 1px solid var(--remarks-line); }
+.quick-settings-content { display: grid; min-width: 0; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.quick-settings-content > div[hidden] { display: none; }
+.quick-settings-content > div:not([hidden], .settings-save-bar, .extension-status) { display: grid; min-width: 0; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.remarks-app .quick-settings .settings-navigation { display: flex; flex-direction: column; border-radius: 14px; }
+.remarks-app .quick-settings .settings-navigation .settings-disclosure__summary,
+.remarks-app .quick-settings .settings-action-entry__row { min-height: 66px; padding: 14px 20px; }
+.remarks-app .quick-settings .settings-disclosure__summary { border-radius: 12px; }
+.remarks-app .quick-settings .settings-disclosure__icon { color: var(--remarks-blue); }
+.remarks-app .quick-settings .settings-navigation .settings-disclosure__body { padding: 4px 20px 18px; }
+.remarks-app .quick-settings .settings-section--provider { margin: 0; padding: 20px; border-radius: 14px; }
+.quick-settings-links { background: var(--remarks-surface); border: 1px solid var(--remarks-line); border-radius: 14px; padding: 4px; }
+.remarks-app .quick-settings-links > a { padding: 14px 20px; gap: 16px; }
+.quick-settings-links a > svg:first-child, .quick-welcome-options button > svg:first-child { color: var(--remarks-blue); }
+.quick-settings-links a span, .quick-welcome-options button span { display: grid; gap: 4px; }
+.quick-settings-links strong, .quick-welcome-options strong { font-weight: 600; color: var(--remarks-ink); }
+.quick-settings-links small, .quick-welcome-options small { font-size: 13px; line-height: 1.6; font-weight: 400; color: var(--remarks-muted); }
+.remarks-app .quick-settings .settings-save-bar {
+  position: sticky;
+  left: auto;
+  transform: none;
+  width: 100%;
+  margin-top: 2px;
+  border-color: var(--remarks-line);
+  padding-block: 14px;
+}
+.remarks-app .quick-guide .onboarding__shell { width: min(100%, 686px); padding: 32px 24px; }
+.remarks-app .quick-guide .onboarding__steps { grid-template-columns: repeat(3, 1fr); }
+.remarks-app .quick-guide .onboarding__steps::before { inset-inline: 16.6667%; }
+.quick-welcome { margin-top: clamp(32px, 10vh, 96px); }
+.quick-welcome h1 { font-size: clamp(24px, 4vw, 34px); line-height: 1.3; font-weight: 680; letter-spacing: -.6px; }
+.quick-welcome > p { margin-block: 12px 24px; color: var(--remarks-muted); font-size: 15px; line-height: 1.7; overflow-wrap: anywhere; }
+.quick-welcome > p[role="alert"] { color: var(--remarks-red); }
+.quick-welcome-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 0;
+  padding: 13px 18px;
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: 10px;
+  background: #2563eb;
+  color: var(--remarks-on-accent);
+  cursor: pointer;
+}
+.quick-welcome-primary:hover { background: var(--remarks-blue-solid-hover); }
+.quick-welcome-options { display: grid; margin-top: 32px; padding: 6px; background: var(--remarks-surface); border: 1px solid var(--remarks-line); border-radius: 16px; }
+.remarks-app .quick-welcome-options > button { gap: 18px; padding: 18px; }
+.quick-welcome-options button strong { font-size: 15px; }
+.quick-welcome-options button svg:first-child { width: 21px; height: 21px; }
+@media (max-width: 760px) {
+  .remarks-app .quick-settings.extension-page .extension-page__inner { display: flex; align-items: stretch; flex-direction: column; gap: 16px; padding: 18px 16px; }
+  .remarks-app .quick-settings.extension-page .extension-page__heading { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
+  .remarks-app .quick-settings .remarks-page-intro { align-self: center; }
+  .remarks-app .quick-settings .extension-page__title { font-size: 20px; }
+  .quick-settings-nav { position: static; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 4px; gap: 3px; }
+  .remarks-app .quick-settings-nav > :is(button, a) { padding: 10px 4px; gap: 6px; font-size: 12px; justify-content: center; }
+  .remarks-app .quick-settings-nav a:first-of-type { margin-bottom: 0; }
+  .quick-settings-nav a:nth-of-type(2)::before, .quick-settings-nav a svg:last-child { display: none; }
+  .remarks-app .quick-settings .settings-navigation .settings-disclosure__summary,
+  .remarks-app .quick-settings .settings-action-entry__row { padding: 12px; }
+  .remarks-app .quick-settings-links > a { padding: 12px 14px; }
+  .remarks-app .quick-settings .settings-section--provider { padding: 14px; }
+  .remarks-app .quick-guide .onboarding__shell { padding: 20px 16px; }
+  .quick-welcome { margin-top: 24px; }
+  .quick-welcome > p { font-size: 14px; margin-bottom: 16px; }
+  .quick-welcome-primary { width: 100%; }
+  .quick-welcome-options { margin-top: 20px; }
+  .remarks-app .quick-welcome-options > button { padding: 14px 10px; gap: 12px; }
+}
+@media (max-width: 340px) {
+  .quick-settings-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

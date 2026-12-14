@@ -11,6 +11,9 @@ $hostProject = Join-Path $projectRoot 'native-host\ReMarks.NativeHost.csproj'
 $publishDirectory = Join-Path $projectRoot $(if ($NoRegister) { 'native-host\bin\staging' } else { 'native-host\publish' })
 $hostExecutable = Join-Path $publishDirectory 'remarks-mcp-native-host.exe'
 $hostManifest = Join-Path $publishDirectory 'host-manifest.json'
+$clientConfig = Join-Path $publishDirectory 'local-config.json'
+$nodePath = (Get-Command node.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+$serverPath = (Resolve-Path -LiteralPath (Join-Path $projectRoot 'src\server.mjs')).Path
 $registryPath = 'HKCU:\Software\Microsoft\Edge\NativeMessagingHosts\com.remarks.bookmarks_mcp'
 
 if (-not (Test-Path -LiteralPath $hostProject)) {
@@ -36,6 +39,15 @@ finally {
 }
 if (-not (Test-Path -LiteralPath $hostExecutable)) {
     throw "Published Native Messaging executable was not found: $hostExecutable"
+}
+
+$configJson = ConvertTo-Json -InputObject ([ordered]@{command=$nodePath;args=@($serverPath)})
+[System.IO.File]::WriteAllText("$clientConfig.tmp", $configJson, [System.Text.UTF8Encoding]::new($false))
+if (Test-Path -LiteralPath $clientConfig) {
+    [System.IO.File]::Replace("$clientConfig.tmp", $clientConfig, "$clientConfig.bak")
+}
+else {
+    [System.IO.File]::Move("$clientConfig.tmp", $clientConfig)
 }
 
 $edgeOrigin = "chrome-extension://$ExtensionId/"

@@ -109,7 +109,7 @@ function mountOptions(initialSettings, { failSave = false, sidebarAvailable = tr
     "./PageHeading": { PageHeading: () => null },
     "./Select": { Select: () => null },
     "./ModelOptionsList": { ModelOptionsList: () => null },
-    "./McpSettings": { McpSettings: () => null },
+    "../../styles/quick-settings.css": {},
     "./Switch": { Switch: MockSwitch },
     "./AIProtocolFields": { AIProtocolFields: () => null },
     "../services/aiProvider": {
@@ -157,9 +157,9 @@ test("Options 打开方式位于分组设置中并以分段开关遵循草稿、
   const button = (tree, label) => nodes(tree, (item) => item.type === "button" && text(item) === label)[0];
 
   const initial = app.render();
-  const sections = nodes(initial, (item) => item.type === "section" && String(item.props.className ?? "").includes("settings-section"));
-  assert.ok(String(sections[0].props.className).includes("settings-section--provider"), "连接 AI 服务应作为设置页首张主卡片");
-  const nav = nodes(initial, (item) => String(item.props.className ?? "").includes("settings-navigation"))[0];
+  const general = nodes(initial, (item) => item.props.id === "settings-general")[0];
+  assert.equal(general.props.hidden, false);
+  const nav = nodes(general, (item) => String(item.props.className ?? "").includes("settings-navigation"))[0];
   assert.ok(nodes(nav, (item) => item.props.id === "settings-action-entry").length === 1, "打开方式应归入分组设置列表");
 
   assert.equal(radio(initial, "弹窗").props["aria-checked"], true);
@@ -278,6 +278,13 @@ test("Options 使用统一 Switch 控件并完整反映脏状态、还原与保�
   const { render, MockSwitch } = mountOptions(DEFAULT_SETTINGS);
   let tree = render();
 
+  assert.equal(nodes(tree, (item) => item.props.href === "../options/index.html#/mcp").length, 1);
+  assert.equal(nodes(tree, (item) => item.props.id === "settings-ai")[0].props.hidden, true);
+  const aiTab = nodes(tree, (item) => item.props["aria-controls"] === "settings-ai")[0];
+  aiTab.props.onClick();
+  tree = render();
+  assert.equal(nodes(tree, (item) => item.props.id === "settings-ai")[0].props.hidden, false);
+
   const switches = nodes(tree, (item) => item.type === MockSwitch);
   assert.equal(switches.length, 4);
 
@@ -366,6 +373,11 @@ test("SidebarHome 加载时渲染骨架屏，且 Sidebar 模式下放宽最近�
   }));
 
   const exports = transpileComponent("src/app/components/SidebarHome.tsx", {
+    "../../styles/quick-home.css": {},
+    "./SaveCurrentBookmark": { SaveCurrentBookmark: () => null },
+    "../services/bookmarkLibrary": {},
+    "./PopupQuickCard": { PopupQuickCard: () => null },
+    "../services/sidePanel": { canOpenExtensionSidebar: () => true },
     react: {
       useEffect() {},
       useMemo: (fn) => fn(),
@@ -434,19 +446,24 @@ test("SidebarHome 加载时渲染骨架屏，且 Sidebar 模式下放宽最近�
     },
   });
 
-  assert.equal(exports.getHomeRecentLimit(true), 2);
+  assert.equal(exports.getHomeRecentLimit(true), 4);
   assert.equal(exports.getHomeRecentLimit(false), 5);
 
   const render = (props) => { cursor = 0; return exports.SidebarHome(props); };
   const busyTree = render({ compact: false });
-  assert.ok(nodes(busyTree, (item) => String(item.props.className ?? "").includes("home-skeleton-group")).length === 1);
+  assert.match(text(busyTree), /正在读取书签/);
   assert.ok(nodes(busyTree, (item) => String(item.props.className ?? "").includes("home-skeleton-row--compact")).length >= 2);
 
   storeLoading = false;
   const sidebarTree = render({ compact: false });
   assert.equal(nodes(sidebarTree, (item) => item.props.className === "home-recent-row").length, 5);
   const popupTree = render({ compact: true });
-  assert.equal(nodes(popupTree, (item) => item.props.className === "home-recent-row").length, 2);
+  const popupRows = nodes(popupTree, (item) => item.props.className === "home-recent-row");
+  assert.equal(popupRows.length, 4);
+  assert.equal(popupRows[0].props.href, "https://example-5.test/");
+  for (const destination of ["workspace", "mcp", "options"]) {
+    assert.ok(nodes(popupTree, (item) => item.props.href === `../options/index.html#/${destination}` && item.props.target === "_blank").length);
+  }
 });
 
 test("SidebarHome 首页其他待办、下一步建议与任务中心全部待办的图标保持一致", () => {
@@ -460,6 +477,11 @@ test("SidebarHome 首页其他待办、下一步建议与任务中心全部待�
   ];
 
   const exports = transpileComponent("src/app/components/SidebarHome.tsx", {
+    "../../styles/quick-home.css": {},
+    "./SaveCurrentBookmark": { SaveCurrentBookmark: () => null },
+    "../services/bookmarkLibrary": {},
+    "./PopupQuickCard": { PopupQuickCard: () => null },
+    "../services/sidePanel": { canOpenExtensionSidebar: () => true },
     react: {
       useEffect() {},
       useMemo: (fn) => fn(),
@@ -528,14 +550,8 @@ test("SidebarHome 首页其他待办、下一步建议与任务中心全部待�
     },
   });
 
-  // 预设已就绪态（ready + ignoredManualTaskLoaded）
   const render = (props) => { cursor = 0; return exports.SidebarHome(props); };
   render({ showAllTasks: false });
-  state[8] = true; // ready
-  state[4] = true; // ignoredManualTaskLoaded? Let's locate by visual helper + rendered tree after setting boolean flags
-  for (let i = 0; i < state.length; i += 1) {
-    if (state[i] === false) state[i] = true;
-  }
 
   assert.equal(exports.getHomeTaskVisual("archive").icon, lucide.FolderInput);
   assert.equal(exports.getHomeTaskVisual("links").icon, lucide.Link2Off);
@@ -546,22 +562,20 @@ test("SidebarHome 首页其他待办、下一步建议与任务中心全部待�
   const homeTree = render({ showAllTasks: false });
   const tasksTree = render({ showAllTasks: true });
 
-  const featuredHeadingIcon = nodes(homeTree, (item) => item.props.className === "home-featured-task__heading")[0];
   const homeQueueRows = nodes(homeTree, (item) => item.props.className === "home-queue-row");
   const allQueueRows = nodes(tasksTree, (item) => item.props.className === "home-queue-row");
 
-  assert.ok(nodes(featuredHeadingIcon, (item) => item.type === lucide.FolderInput).length === 1);
-  assert.equal(homeQueueRows.length, 2);
+  assert.equal(homeQueueRows.length, 3);
+  assert.equal(nodes(homeTree, (item) => item.type === "details" && item.props.className === "quick-tasks").length, 1);
   assert.equal(allQueueRows.length, 3);
   assert.equal(nodes(homeTree, (item) => item.props.className === "home-queue-list").length, 1);
   assert.equal(nodes(tasksTree, (item) => item.props.className === "home-queue-list").length, 1);
 
-  // 任务中心第 1 项与首页“下一步建议”图标一致（FolderInput）
+  assert.equal(nodes(homeQueueRows[0], (item) => item.type === lucide.FolderInput).length, 1);
   assert.equal(nodes(allQueueRows[0], (item) => item.type === lucide.FolderInput).length, 1);
-  // 任务中心后续项与首页“其他待办”图标完全一致（Link2Off / Copy）
-  assert.equal(nodes(homeQueueRows[0], (item) => item.type === lucide.Link2Off).length, 1);
+  assert.equal(nodes(homeQueueRows[1], (item) => item.type === lucide.Link2Off).length, 1);
   assert.equal(nodes(allQueueRows[1], (item) => item.type === lucide.Link2Off).length, 1);
-  assert.equal(nodes(homeQueueRows[1], (item) => item.type === lucide.Copy).length, 1);
+  assert.equal(nodes(homeQueueRows[2], (item) => item.type === lucide.Copy).length, 1);
   assert.equal(nodes(allQueueRows[2], (item) => item.type === lucide.Copy).length, 1);
 });
 
@@ -1124,12 +1138,16 @@ test("工作台对删除和改网址进行二次确认，拒绝和取消均不�
 });
 
 test("PopupHome 与 SidebarHome 输入搜索词时顶栏仅保留清除按钮，并将 AI 查找作为下方展开面板底部动作行", () => {
-  const mountWithQuery = (componentPath) => {
+  const mountWithQuery = (compact) => {
+    const componentPath = "src/app/components/SidebarHome.tsx";
     const state = [];
     let cursor = 0;
     const exports = transpileComponent(
       componentPath,
       {
+        "../../styles/quick-home.css": {},
+        "./SaveCurrentBookmark": { SaveCurrentBookmark: () => null },
+        "../services/bookmarkLibrary": {},
         react: {
           useEffect() {},
           useLayoutEffect() {},
@@ -1232,22 +1250,22 @@ test("PopupHome 与 SidebarHome 输入搜索词时顶栏仅保留清除按钮，
     const MockDropdown = ({ children }) => children({ ref: { current: null } });
     const renderComponent = exports.PopupHome ?? exports.SidebarHome;
     cursor = 0;
-    let tree = renderComponent({});
+    let tree = renderComponent({ compact });
     const dropdownEl = nodes(tree, (item) => typeof item.props?.children === "function")[0];
     const initialForm = dropdownEl.props.children({ ref: { current: null } });
     assert.equal(nodes(initialForm, (item) => item.type === "kbd").length, 0, `${componentPath} 未输入时不应展示快捷键标签`);
     const input = nodes(initialForm, (item) => item.type === "input" && item.props["aria-label"] === "搜索书签")[0];
     input.props.onChange({ target: { value: "配色灵感" } });
     cursor = 0;
-    tree = renderComponent({});
+    tree = renderComponent({ compact });
     const nextDropdownEl = nodes(tree, (item) => typeof item.props?.children === "function")[0];
     const searchForm = nextDropdownEl.props.children({ ref: { current: null } });
     void MockDropdown;
     return { tree, searchForm };
   };
 
-  for (const file of ["src/app/components/PopupHome.tsx", "src/app/components/SidebarHome.tsx"]) {
-    const { tree, searchForm } = mountWithQuery(file);
+  for (const file of ["PopupHome", "SidebarHome"]) {
+    const { tree, searchForm } = mountWithQuery(file === "PopupHome");
     const workspace = nodes(tree, (item) => item.type === "a" && item.props.href === "../options/index.html#/workspace");
     assert.equal(workspace.length, 1);
     assert.equal(workspace[0].props.target, "_blank");

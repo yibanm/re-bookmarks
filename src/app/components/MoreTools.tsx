@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { Archive, ChevronRight, Columns3, Copy, ExternalLink, FileUp, FileText, History, Link2Off, Settings, Sparkles } from "lucide-react";
+import { Archive, Cable, ChevronRight, LayoutGrid, Copy, ExternalLink, FileUp, FileText, History, Link2Off, Settings, Sparkles } from "lucide-react";
 import { PageHeading } from "./PageHeading";
 
 export function MoreTools() {
@@ -17,9 +17,13 @@ export function MoreTools() {
     <div className="extension-page__inner">
       <header className="extension-page__header"><PageHeading title="更多工具" /></header>
       <nav className="remarks-tool-directory" aria-label="更多工具">
-        <a href="../options/index.html#/workspace" target="_blank" rel="noopener noreferrer" title="在新标签页打开书签工作台">
-          <span className="remarks-tool-directory__icon"><Columns3 aria-hidden="true" /></span>
-          <span><strong>书签工作台</strong></span><ExternalLink aria-hidden="true" />
+        <a href="../options/index.html#/workspace" target="_blank" rel="noopener noreferrer" title="在新标签页打开书签库">
+          <span className="remarks-tool-directory__icon"><LayoutGrid aria-hidden="true" /></span>
+          <span><strong>书签库</strong></span><ExternalLink aria-hidden="true" />
+        </a>
+        <a href="../options/index.html#/mcp" target="_blank" rel="noopener noreferrer">
+          <span className="remarks-tool-directory__icon"><Cable aria-hidden="true" /></span>
+          <span><strong>MCP 连接</strong></span><ExternalLink aria-hidden="true" />
         </a>
         {entries.map(({ to, label, icon: Icon }) => <Link key={to} to={to}><span className="remarks-tool-directory__icon"><Icon aria-hidden="true" /></span><span><strong>{label}</strong></span><ChevronRight aria-hidden="true" /></Link>)}
       </nav>

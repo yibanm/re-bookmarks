@@ -2,3 +2,4 @@ node_modules/
 native-host/bin/
 native-host/obj/
 native-host/publish/
+src/profile-path.txt

@@ -499,7 +499,7 @@ test("sidePanel 服务支持跨视图直达目标路由，并在失败或无目�
   }
 });
 
-test("PopupHome 无归档建议时在当前网页下方展示待办卡并直达侧边栏对应页面，有归档建议时隐藏待办", async () => {
+test("PopupHome 优先搜索、收藏和最近书签，待办移到侧边栏，归档建议按需展开", async () => {
   const mountHome = ({ pendingRecommendations = [], tasks = [] } = {}) => {
     const state = [];
     let cursor = 0;
@@ -508,8 +508,13 @@ test("PopupHome 无归档建议时在当前网页下方展示待办卡并直达�
     const MockTodoIcon = (props) => ({ type: "svg", props });
     const mockWindow = { closeCalled: 0 };
     const exports = transpileComponent(
-      "src/app/components/PopupHome.tsx",
+      "src/app/components/SidebarHome.tsx",
       {
+        "../../styles/quick-home.css": {},
+        "./SaveCurrentBookmark": { SaveCurrentBookmark: () => null },
+        "../services/bookmarkLibrary": {},
+        "../services/history": {},
+        "../services/rules": {},
         react: {
           useEffect() {},
           useLayoutEffect() {},
@@ -527,7 +532,7 @@ test("PopupHome 无归档建议时在当前网页下方展示待办卡并直达�
           },
         },
         "react/jsx-runtime": require("react/jsx-runtime"),
-        "react-router": { Link: ({ to, children, ...props }) => ({ type: "a", props: { href: to, ...props, children } }) },
+        "react-router": { useNavigate: () => () => {}, Link: ({ to, children, ...props }) => ({ type: "a", props: { href: to, ...props, children } }) },
         "lucide-react": require("lucide-react"),
         "../services/bookmarks": { getBookmarkFaviconUrl: () => "" },
         "../services/bookmarkTasks": { countDuplicateGroups: () => 1, getLinkHealthProblemResults: () => [] },
@@ -607,13 +612,17 @@ test("PopupHome 无归档建议时在当前网页下方展示待办卡并直达�
       }
     );
 
-    const tree = exports.PopupHome();
+    const popup = transpileComponent("src/app/components/PopupHome.tsx", {
+      "react/jsx-runtime": require("react/jsx-runtime"),
+      "./SidebarHome": exports,
+    }).PopupHome();
+    assert.equal(popup.props.compact, true);
+    const tree = popup.type(popup.props);
     return { tree, openedTargets, MockQuickCard, mockWindow };
   };
 
-  // 1. 无归档建议 + 有待办 -> 在 MockQuickCard 与搜索面板之间展示待办卡，点击直接跳侧边栏目标页
   {
-    const { tree, openedTargets, MockQuickCard, mockWindow } = mountHome({
+    const { tree, openedTargets, mockWindow } = mountHome({
       pendingRecommendations: [],
       tasks: [
         { kind: "archive", label: "2 个书签待归档", to: "/manage?task=unsorted", title: "待归档", description: "", cta: "" },
@@ -636,35 +645,21 @@ test("PopupHome 无归档建议时在当前网页下方展示待办卡并直达�
       ],
     });
 
-    const children = Array.isArray(tree.props.children) ? tree.props.children.flat().filter(Boolean) : [];
-    const quickCardIndex = children.findIndex((item) => item?.type === MockQuickCard);
-    const todoIndex = children.findIndex((item) => String(item?.props?.className ?? "").includes("popup-todo-card"));
-    const searchIndex = children.findIndex((item) => String(item?.props?.className ?? "").includes("home-search-panel"));
-    assert.ok(quickCardIndex >= 0 && todoIndex > quickCardIndex && searchIndex > todoIndex);
-
-    assert.equal(nodes(tree, (item) => String(item.props.className ?? "").includes("popup-sidebar-hint")).length, 0);
-    assert.equal(nodes(tree, (item) => String(item.props.className ?? "").includes("home-featured-task")).length, 0);
-    assert.equal(nodes(tree, (item) => item.props.className === "home-quick").length, 2);
-    assert.match(text(tree), /有 1 组重复链接/);
-    assert.match(text(tree), /全部 2 项/);
-
-    const ctaBtn = nodes(tree, (item) => item.type === "button" && text(item).includes("核对重复书签"))[0];
-    assert.ok(ctaBtn);
-    ctaBtn.props.onClick();
+    assert.equal(nodes(tree, (item) => String(item.props.className ?? "").includes("home-search-panel")).length, 1);
+    assert.match(text(tree), /最近收藏/);
+    assert.match(text(tree), /示例/);
+    assert.match(text(tree), /书签库/);
+    assert.match(text(tree), /MCP 连接/);
+    assert.doesNotMatch(text(tree), /组重复链接/);
+    const sidebarBtn = nodes(tree, (item) => item.type === "button" && item.props["aria-label"] === "打开侧边栏")[0];
+    sidebarBtn.props.onClick();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.deepEqual(openedTargets, ["/manage?task=duplicate"]);
+    assert.deepEqual(openedTargets, ["/home"]);
     assert.equal(mockWindow.closeCalled, 1);
-
-    const allBtn = nodes(tree, (item) => item.type === "button" && text(item).includes("全部 2 项"))[0];
-    assert.ok(allBtn);
-    allBtn.props.onClick();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.deepEqual(openedTargets, ["/manage?task=duplicate", "/tasks"]);
   }
 
-  // 2. 有归档建议 -> 不显示待办任务部分
   {
-    const { tree } = mountHome({
+    const { tree, MockQuickCard } = mountHome({
       pendingRecommendations: [
         {
           id: "rec-1",
@@ -687,7 +682,8 @@ test("PopupHome 无归档建议时在当前网页下方展示待办卡并直达�
         },
       ],
     });
-    assert.equal(nodes(tree, (item) => String(item.props.className ?? "").includes("popup-todo-card")).length, 0);
-    assert.equal(nodes(tree, (item) => String(item.props.className ?? "").includes("popup-sidebar-hint")).length, 0);
+    const disclosure = nodes(tree, (item) => item.type === "details" && item.props.className === "quick-suggestions")[0];
+    assert.ok(disclosure && !disclosure.props.open);
+    assert.equal(nodes(disclosure, (item) => item.type === MockQuickCard).length, 1);
   }
 });

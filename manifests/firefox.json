@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "richkobe Bookmarks",
-  "version": "2.7.0",
-  "description": "在三栏工作台搜索和整理书签，结合 AI 分类建议逐项审核，执行前自动备份。",
+  "version": "2.8.0",
+  "description": "快速收藏当前页，在紧凑的书签库里搜索、分类和整理。AI 分类建议由你审核，批量执行前自动备份。",
   "permissions": ["bookmarks", "storage", "activeTab"],
   "optional_host_permissions": ["<all_urls>"],
   "optional_permissions": ["history"],

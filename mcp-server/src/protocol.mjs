@@ -2,11 +2,21 @@ import { randomUUID } from "node:crypto";
 import { once, EventEmitter } from "node:events";
 import { readFile } from "node:fs/promises";
 import net from "node:net";
+import { basename, isAbsolute } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const MAX_FRAME_BYTES = 1_048_576;
 const PIPE_NAME = "ReMarks.Bookmarks.MCP.v1";
 const DEFAULT_PROFILE_FILE = new URL("../native-host/publish/paired-profile.txt", import.meta.url);
+async function profileLocation() {
+  const file = await readFile(new URL("./profile-path.txt", import.meta.url), "utf8").catch(error => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (file === undefined) return DEFAULT_PROFILE_FILE;
+  const path = file.trim();
+  if (!isAbsolute(path) || basename(path) !== "paired-profile.txt") throw new Error("Invalid pairing path.");
+  return path;
+}
 const ALLOWED_METHODS = new Set([
   "mcp.bookmarks.status", "mcp.bookmarks.list", "mcp.bookmarks.get", "mcp.bookmarks.propose",
   "mcp.bookmarks.proposals.list", "mcp.bookmarks.proposals.cancel",
@@ -119,23 +129,24 @@ async function exchange(socket, method, payload, timeoutMs) {
 export class NamedPipeBridgeClient {
   constructor({
     profileId = process.env.REMARKS_PROFILE_ID,
-    profileFile = DEFAULT_PROFILE_FILE,
+    profileFile,
     pipeName = process.env.REMARKS_MCP_PIPE_NAME ?? PIPE_NAME,
+    lanSession,
     timeoutMs = 1500,
   } = {}) {
     if (!/^[\w.-]{1,200}$/.test(pipeName)) throw new Error("Invalid pipe name.");
-    Object.assign(this, { profileId, profileFile, pipeName, timeoutMs });
+    Object.assign(this, { profileId, profileFile, pipeName, timeoutMs, lanSession });
   }
 
   async request(method, payload = {}) {
     if (!ALLOWED_METHODS.has(method)) throw new Error("Bridge method not allowed.");
-    const profileId = this.profileId ?? await readFile(this.profileFile, "utf8").then((value) => value.trim()).catch(() => "");
+    const profileId = this.profileId ?? await readFile(this.profileFile ?? await profileLocation(), "utf8").then((value) => value.trim()).catch(() => "");
     if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(profileId)) {
       throw new BridgeError("NOT_PAIRED", "Open richkobe Bookmarks in Edge and enable MCP to pair this Windows user.");
     }
     const socket = await openPipe(this.pipeName, this.timeoutMs);
     try {
-      const hello = await exchange(socket, "mcp.pipe.hello", { profileId, protocolVersion: 1 }, this.timeoutMs);
+      const hello = await exchange(socket, "mcp.pipe.hello", { profileId, protocolVersion: 1, lanSession: this.lanSession }, this.timeoutMs);
       if (hello.profileId !== profileId.toLowerCase() || hello.protocolVersion !== 1 || hello.extensionConnected !== true) {
         throw new BridgeError("PROFILE_MISMATCH", "The connected richkobe Bookmarks profile does not match this client.");
       }

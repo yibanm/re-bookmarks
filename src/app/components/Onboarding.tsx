@@ -7,29 +7,29 @@ import {
   Check,
   CheckCircle2,
   Files,
-  FolderTree,
+  ChevronRight,
   KeyRound,
-  Layers3,
+  Library,
   LoaderCircle,
-  ScanSearch,
+  Plug,
+  Settings2,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
 import type { AIProviderConfig, AIProviderType, MovePlan, PreviewTaskProgress, Settings, TokenUsage } from "../types";
 import { AI_PROVIDER_OPTIONS, AI_PROVIDER_PROFILES, protocolFor, testAIConnection } from "../services/aiProvider";
-import { countDuplicateGroups, isUnsortedBookmark } from "../services/bookmarkTasks";
-import { useDuplicateBookmarkIgnores } from "../hooks/useDuplicateBookmarkIgnores";
-import { getAllBookmarkFolders, parseFolderPath } from "../services/bookmarks";
+import { parseFolderPath } from "../services/bookmarks";
 import { recordHabitFeedback } from "../services/habits";
 import { executeMovePlans } from "../services/organizer";
 import { getPreviewTask, requestClearPreviewTask, startPreviewTask } from "../services/previewTask";
 import { ensureRequiredHostPermission } from "../services/hostPermissions";
-import { clearPreviewPlan } from "../services/storage";
+import { clearPreviewPlan, getSettings } from "../services/storage";
 import { useAppStore } from "../store/useAppStore";
 import { Select } from "./Select";
 import { AIProtocolFields } from "./AIProtocolFields";
 import { AppBrand, PRODUCT_NAME } from "./AppBrand";
 import { filterAvailableBookmarks, getCurrentWhitelist, type WhitelistIndex } from "../services/whitelist";
+import "../../styles/quick-settings.css";
 
 type OnboardingProps = {
   defaultView?: "popup" | "options" | "sidebar";
@@ -70,9 +70,10 @@ function confidenceLabel(plan: MovePlan) {
 
 export function Onboarding({ defaultView = "popup" }: OnboardingProps) {
   const navigate = useNavigate();
-  const { bookmarks, settings, loading, loadAll, saveSettings } = useAppStore();
+  const { bookmarks, settings, loadAll, saveSettings } = useAppStore();
   const [step, setStep] = useState(1);
-  const [folderCount, setFolderCount] = useState(0);
+  const startedSetup = useRef(false);
+  const [leaving, setLeaving] = useState(false);
   const [whitelistIndex, setWhitelistIndex] = useState<WhitelistIndex | null>(null);
   const [draft, setDraft] = useState<Settings>(settings);
   const currentProvider = useRef(draft.provider);
@@ -90,10 +91,13 @@ export function Onboarding({ defaultView = "popup" }: OnboardingProps) {
   const [message, setMessage] = useState("");
 
   useEffect(() => {
-    void loadAll();
-    void getAllBookmarkFolders().then((folders) => setFolderCount(folders.length));
-    void getCurrentWhitelist().then(({ index }) => setWhitelistIndex(index));
-  }, [loadAll]);
+    if (step !== 2) return;
+    if (!startedSetup.current) {
+      startedSetup.current = true;
+      void loadAll();
+    }
+    void getCurrentWhitelist().then(({ index }) => setWhitelistIndex(index)).catch(() => setMessage("读取书签保护规则失败，请重试"));
+  }, [loadAll, step]);
 
   useEffect(() => {
     setDraft(settings);
@@ -130,21 +134,11 @@ export function Onboarding({ defaultView = "popup" }: OnboardingProps) {
     };
   }, [activeTaskId, sampleState]);
 
-  const { entries: duplicateIgnores } = useDuplicateBookmarkIgnores();
-  const stats = useMemo(() => ({
-    total: bookmarks.length,
-    unsorted: bookmarks.filter(isUnsortedBookmark).length,
-    duplicates: duplicateIgnores && whitelistIndex
-      ? countDuplicateGroups(bookmarks, duplicateIgnores, whitelistIndex.protectedBookmarkIds) : "—",
-    folders: folderCount,
-    organizable: whitelistIndex ? filterAvailableBookmarks(bookmarks, whitelistIndex).length : bookmarks.length,
-  }), [bookmarks, duplicateIgnores, folderCount, whitelistIndex]);
+  const availableBookmarks = useMemo(() => whitelistIndex ? filterAvailableBookmarks(bookmarks, whitelistIndex) : [], [bookmarks, whitelistIndex]);
 
   const providerProfile = AI_PROVIDER_PROFILES[draft.provider.type];
   const usesResponses = protocolFor(draft.provider) === "responses";
-  const sample = useMemo(() => selectRepresentativeSample(
-    whitelistIndex ? filterAvailableBookmarks(bookmarks, whitelistIndex) : [], SAMPLE_SIZE
-  ), [bookmarks, whitelistIndex]);
+  const sample = useMemo(() => selectRepresentativeSample(availableBookmarks, SAMPLE_SIZE), [availableBookmarks]);
   const sampleSize = sample.length;
   const sampleFolderCount = new Set(samplePlans.map((plan) => plan.toFolderPath.join("/"))).size;
   const reviewedSamplePlans = samplePlans.slice(0, REVIEWED_SAMPLE_SIZE);
@@ -357,59 +351,66 @@ export function Onboarding({ defaultView = "popup" }: OnboardingProps) {
     }
   };
 
-  const completeOnboarding = async (destination: "home" | "preview" | "local") => {
-    await Promise.all([clearPreviewPlan(), requestClearPreviewTask()]);
-    await saveSettings({ ...draft, onboardingCompleted: true });
-    navigate(destination === "preview" ? "/preview" : destination === "local" ? "/manage" : "/", { replace: true });
+  const completeOnboarding = async (destination: "home" | "preview" | "workspace" | "mcp" | "options") => {
+    if (leaving || applyingSample) return;
+    setLeaving(true);
+    try {
+      if (destination === "preview") await Promise.all([clearPreviewPlan(), requestClearPreviewTask()]);
+      const latest = await getSettings();
+      if (!latest.onboardingCompleted) await saveSettings({ ...latest, onboardingCompleted: true });
+      const route = destination === "home" ? (defaultView === "options" ? "/workspace" : "/home") : `/${destination}`;
+      if (defaultView !== "options" && ["/mcp", "/workspace", "/options"].includes(route)) {
+        await chrome.tabs.create({ url: chrome.runtime.getURL(`options/index.html#${route}`) });
+        navigate("/home", { replace: true });
+      } else navigate(route, { replace: true });
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "打开失败，请重试");
+    } finally {
+      setLeaving(false);
+    }
   };
 
   return (
-    <main className={`onboarding onboarding--${defaultView}`}>
+    <main className={`onboarding quick-guide onboarding--${defaultView}`}>
       <div className="onboarding__shell">
         <header className="onboarding__brand">
           <AppBrand linkHome={false} />
-          <button type="button" onClick={() => void completeOnboarding("home")}>跳过引导</button>
+          {step > 1 && <button type="button" disabled={applyingSample || leaving} onClick={() => void completeOnboarding("home")}>稍后再设置</button>}
         </header>
 
-        <nav className="onboarding__steps" aria-label="首次使用进度">
-          {[1, 2, 3, 4].map((item) => (
+        {step > 1 && <nav className="onboarding__steps" aria-label="内置 AI 设置进度">
+          {[2, 3, 4].map((item) => (
             <span key={item} className={item === step ? "is-active" : item < step ? "is-done" : ""}>
-              {item < step ? <Check aria-hidden="true" /> : item}
+              {item < step ? <Check aria-hidden="true" /> : item - 1}
             </span>
           ))}
-        </nav>
+        </nav>}
 
         {step === 1 && (
-          <section className="onboarding__panel">
-            <div className="onboarding__eyebrow"><ScanSearch aria-hidden="true" /> 第一步：扫描</div>
-            <h1>先看看你的书签现状</h1>
-            <p className="onboarding__lead">{PRODUCT_NAME} 已在本地扫描书签，不会上传浏览历史。</p>
-            <div className="onboarding__metrics">
-              <div className="onboarding__metric onboarding__metric--hero">
-                <BookOpenCheck aria-hidden="true" />
-                <span>共发现</span>
-                <strong>{loading ? "…" : stats.total}</strong>
-                <small>个书签</small>
-              </div>
-              <div className="onboarding__metric"><Files aria-hidden="true" /><span>未分类</span><strong>{stats.unsorted}</strong></div>
-              <div className="onboarding__metric"><Layers3 aria-hidden="true" /><span>重复链接</span><strong>{stats.duplicates}</strong></div>
-              <div className="onboarding__metric"><FolderTree aria-hidden="true" /><span>当前文件夹</span><strong>{stats.folders}</strong></div>
-            </div>
-            <div className="onboarding__estimate">
-              <CheckCircle2 aria-hidden="true" />
-              <span>预计可整理 <strong>{stats.organizable}</strong> 项</span>
-            </div>
-            <button className="onboarding__primary" type="button" onClick={() => setStep(2)} disabled={loading}>
-              连接 AI 整理 <ArrowRight aria-hidden="true" />
+          <section className="quick-welcome">
+            <h1>从你的书签库开始</h1>
+            <p>点击浏览器工具栏里的扩展图标，搜索书签或把当前网页收藏到指定目录。</p>
+            <button disabled={leaving} type="button" className="quick-welcome-primary" onClick={() => void completeOnboarding("workspace")}>
+              <Library aria-hidden="true" />打开书签库<ArrowRight aria-hidden="true" />
             </button>
-            <button className="onboarding__later" type="button" disabled={loading} onClick={() => void completeOnboarding("local").catch((error) => setMessage(error instanceof Error ? error.message : "保存失败，请重试"))}>先检查书签，无需 API Key</button>
+            <div className="quick-welcome-options">
+              <button type="button" disabled={leaving} onClick={() => void completeOnboarding("mcp")}>
+                <Plug aria-hidden="true" /><span><strong>MCP 连接</strong><small>复制配置，让本机或局域网里的 AI 助手连接 Edge。</small></span><ChevronRight aria-hidden="true" />
+              </button>
+              <button type="button" disabled={leaving} onClick={() => { setMessage(""); setStep(2); }}>
+                <Sparkles aria-hidden="true" /><span><strong>试用内置 AI</strong><small>连接服务商，先用少量书签预览分类建议。</small></span><ChevronRight aria-hidden="true" />
+              </button>
+              <button type="button" disabled={leaving} onClick={() => void completeOnboarding("options")}>
+                <Settings2 aria-hidden="true" /><span><strong>常规设置</strong><small>选择打开方式，调整整理选项和隐私权限。</small></span><ChevronRight aria-hidden="true" />
+              </button>
+            </div>
             {message && <p role="alert">{message}</p>}
           </section>
         )}
 
         {step === 2 && (
           <section className="onboarding__panel">
-            <div className="onboarding__eyebrow"><Sparkles aria-hidden="true" /> 第二步：连接 AI</div>
+            <div className="onboarding__eyebrow"><Sparkles aria-hidden="true" /> 内置 AI · 第 1 步</div>
             <h1>连接 AI 服务</h1>
             <div className="onboarding__form">
               <label>
@@ -513,7 +514,7 @@ export function Onboarding({ defaultView = "popup" }: OnboardingProps) {
 
         {step === 3 && (
           <section className="onboarding__panel">
-            <div className="onboarding__eyebrow"><Files aria-hidden="true" /> 第三步：生成小样本</div>
+            <div className="onboarding__eyebrow"><Files aria-hidden="true" /> 内置 AI · 第 2 步</div>
             <h1>先试整理 {sampleSize} 个书签</h1>
             <p className="onboarding__lead">先检查并修正几条代表性建议。只有你主动应用后，已检查的书签才会移动。</p>
             {sampleState === "idle" || sampleState === "error" ? (
@@ -588,11 +589,11 @@ export function Onboarding({ defaultView = "popup" }: OnboardingProps) {
         {step === 4 && (
           <section className="onboarding__panel onboarding__panel--finish">
             <span className="onboarding__finish-mark"><CheckCircle2 aria-hidden="true" /></span>
-            <div className="onboarding__eyebrow">第四步：完整整理</div>
+            <div className="onboarding__eyebrow">内置 AI · 第 3 步</div>
             <h1>继续检查完整整理方案</h1>
             <p className="onboarding__lead">你已认可或修正代表样本。下一页会重新生成完整整理方案，只有再次确认后，{PRODUCT_NAME} 才会创建备份并移动书签。</p>
             <div className="onboarding__finish-summary">
-              <span><BookOpenCheck aria-hidden="true" />可整理书签<strong>{stats.organizable}</strong></span>
+              <span><BookOpenCheck aria-hidden="true" />可整理书签<strong>{availableBookmarks.length}</strong></span>
               <span><ShieldCheck aria-hidden="true" />确认前不会移动<strong>安全预览</strong></span>
             </div>
             <button className="onboarding__primary" type="button" onClick={() => void completeOnboarding("preview")}>

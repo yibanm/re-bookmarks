@@ -1,56 +1,29 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, Bookmark, BookmarkPlus, ChevronDown, ChevronRight, Folder, FolderInput, FolderOpen, FolderPlus, Globe2, Pencil, Search, ShieldCheck, Trash2 } from "lucide-react";
-import { getBookmarkFaviconUrl, getDefaultBookmarkParentIdFromTree, isBookmarkFolder, type BrowserBookmarkNode } from "../services/bookmarks";
-import { getCurrentWhitelist, type WhitelistIndex } from "../services/whitelist";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import {
+  ArrowDownWideNarrow, Bookmark, Check, ChevronDown, ChevronRight, ClipboardCheck, Clock3, Folder, FolderInput,
+  FolderOpen, FolderPlus, Info, ListFilter, ListChecks, Menu, Pencil, Plug, Plus, Search, Settings, ShieldCheck,
+  Trash2, Wrench, X,
+} from "lucide-react";
+import { getBookmarkFaviconUrl } from "../services/bookmarks";
+import {
+  findLibraryEntries, getWebsite, indexLibrary, isDefaultFavicon, type Directory, type Library, type LibraryEntry as Entry,
+  type LibraryFilter, type LibrarySort,
+} from "../services/bookmarkLibrary";
+import { MAX_BOOKMARK_BATCH } from "../services/mcpProposals";
+import { getCurrentWhitelist } from "../services/whitelist";
 import { STORAGE_KEYS } from "../services/storage";
-import { PreviewDialog } from "./PreviewDialog";
+import { AppBrand } from "./AppBrand";
+import { BookmarkRowMenu } from "./BookmarkRowActionMenu";
+import { WorkspaceEditor, type WorkspaceDraft } from "./WorkspaceEditor";
+import type { NoticeTone } from "./TopNotice";
 
-type WorkspaceProposal =
-  | { action: "create-folder"; parentId: string; title: string }
-  | { action: "create"; parentId: string; title: string; url: string }
-  | { action: "rename"; bookmarkId: string; title: string; url?: string }
-  | { action: "move"; bookmarkIds: string[]; targetParentId: string }
-  | { action: "delete"; bookmarkIds: string[] };
+export { indexLibrary };
 
-type SubmitProposal = (proposal: WorkspaceProposal) => Promise<void>;
-type Directory = { id: string; label: string; path: string; start: number; end: number; children: Directory[]; protectedReason?: string };
-type Entry = { id: string; title: string; url: string; parentId: string; path: string; dateAdded?: number; protectedReason?: string };
 const PAGE_SIZE = 100;
-
-export function indexLibrary(tree: BrowserBookmarkNode[], index: WhitelistIndex) {
-  const folders = new Map<string, Directory>();
-  const entries: Entry[] = [];
-  const visit = (nodes: BrowserBookmarkNode[], parentPath: string, inheritedReadOnly = false) => {
-    const siblings: Directory[] = [];
-    const titles = new Set<string>();
-    const duplicates = new Set<string>();
-    for (const node of nodes.filter(isBookmarkFolder)) {
-      if (titles.has(node.title)) duplicates.add(node.title);
-      titles.add(node.title);
-    }
-    for (const node of nodes) {
-      const readOnly = inheritedReadOnly || Boolean(node.unmodifiable);
-      const protectedReason = readOnly ? "浏览器管理的只读项目" : index.reasonById.get(node.id);
-      if (isBookmarkFolder(node)) {
-        const label = (node.title || "未命名文件夹") + (duplicates.has(node.title) ? ` (#${node.id})` : "");
-        const path = parentPath ? `${parentPath} / ${label}` : label;
-        const folder: Directory = { id: node.id, label, path, start: entries.length, end: 0, children: [], protectedReason };
-        folders.set(node.id, folder);
-        folder.children = visit(node.children ?? [], path, readOnly);
-        folder.end = entries.length;
-        siblings.push(folder);
-      } else if (node.url) {
-        entries.push({ id: node.id, title: node.title, parentId: node.parentId ?? "", path: parentPath, url: node.url, dateAdded: node.dateAdded, protectedReason });
-      }
-    }
-    return siblings;
-  };
-  const roots = visit(tree[0]?.children ?? [], "");
-  const defaultFolder = folders.get(getDefaultBookmarkParentIdFromTree(tree) ?? "");
-  return { roots, folders, entries, defaultFolder };
-}
-
-type Library = ReturnType<typeof indexLibrary>;
+const sortOptions = { latest: "最近添加", oldest: "最早添加", title: "按标题", site: "按网站", browser: "浏览器顺序" };
+const filterOptions = { all: "全部", editable: "可编辑", protected: "受保护", direct: "仅当前目录" };
 
 function useLibrary() {
   const [library, setLibrary] = useState<Library>();
@@ -80,12 +53,12 @@ function useLibrary() {
     };
     const { onCreated, onRemoved, onMoved, onChanged, onChildrenReordered } = chrome.bookmarks;
     const events = [onCreated, onRemoved, onMoved, onChanged, onChildrenReordered];
-    events.forEach((event) => event?.addListener(schedule));
+    events.forEach(event => event?.addListener(schedule));
     chrome.storage.onChanged.addListener(onStorage);
     return () => {
       revision.current++;
       window.clearTimeout(timer);
-      events.forEach((event) => event?.removeListener(schedule));
+      events.forEach(event => event?.removeListener(schedule));
       chrome.storage.onChanged.removeListener(onStorage);
     };
   }, [refresh]);
@@ -96,7 +69,7 @@ function DirectoryBranch({ folders, current, onSelect, depth = 0 }: {
   folders: Directory[]; current?: string; onSelect: (id: string) => void; depth?: number;
 }) {
   const [toggled, setToggled] = useState(new Set<string>());
-  return <ul>{folders.map((folder) => {
+  return <ul>{folders.map(folder => {
     const expanded = (depth === 0) !== toggled.has(folder.id);
     const active = current === folder.id;
     const toggle = () => {
@@ -123,234 +96,231 @@ function DirectoryBranch({ folders, current, onSelect, depth = 0 }: {
   })}</ul>;
 }
 
-function getWebsite(url: string) {
-  try {
-    const parsed = new URL(url);
-    if (["http:", "https:"].includes(parsed.protocol) && !parsed.username && !parsed.password) return parsed;
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-function WebsiteIcon({ url }: { url: string }) {
+function WebsiteIcon({ site, label }: { site: URL | null; label: string }) {
   const [failed, setFailed] = useState("");
-  const site = getWebsite(url);
-  const icon = site && failed !== url ? getBookmarkFaviconUrl(site.origin, 32) : "";
-  return <span className="ws-favicon" aria-hidden="true">{icon
-    ? <img loading="lazy" alt="" src={icon} onError={() => setFailed(url)} />
-    : <Globe2 />}</span>;
+  const icon = site && failed !== site.origin ? getBookmarkFaviconUrl(site.origin, 32) : "";
+  const initial = Array.from(label)[0]?.toUpperCase() ?? "?";
+  return <span className="ws-favicon" aria-hidden="true" data-tone={initial.charCodeAt(0) % 5}>
+    {icon && site ? <img loading="lazy" alt="" src={icon} onError={() => setFailed(site.origin)}
+      onLoad={async event => { if (await isDefaultFavicon(event.currentTarget)) setFailed(site.origin); }} /> : initial}
+  </span>;
 }
 
-function DetailText({ value, label }: { value: string; label: string }) {
-  const [expanded, setExpanded] = useState(false);
-  const [overflows, setOverflows] = useState(false);
-  const text = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    const element = text.current;
-    if (!element || expanded) return;
-    const observer = new ResizeObserver(() => setOverflows(element.scrollHeight > element.clientHeight + 1));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [value, expanded]);
-  return <><span className={expanded ? "ws-expanded" : "ws-clamped"} ref={text}>{value}</span>
-    {overflows && <button type="button" aria-expanded={expanded} className="ws-expand" onClick={() => setExpanded(!expanded)}>
-      {expanded ? "收起" : "展开完整"}{label}
-    </button>}
-  </>;
-}
-
-const dialogTitles = { create: "添加书签", "create-folder": "新建文件夹", rename: "编辑书签", move: "移动书签", delete: "删除书签" };
-type Draft = { action: "create" | "create-folder"; parent: Directory } | { action: "move" | "rename" | "delete"; entry: Entry };
-
-function ProposalDialog({ draft, library, onPropose, onClose }: {
-  draft: Draft; library: Library; onPropose: SubmitProposal; onClose: () => void;
+function BookmarkCard({ entry, selecting, selected, onToggle, onEdit }: {
+  entry: Entry; selecting: boolean; selected: boolean; onToggle: () => void; onEdit: (draft: WorkspaceDraft) => void;
 }) {
-  const { action } = draft;
-  const entry = "entry" in draft ? draft.entry : undefined;
-  const [title, setTitle] = useState(entry?.title ?? "");
-  const [url, setUrl] = useState(entry?.url ?? "");
-  const [targetId, setTargetId] = useState("parent" in draft ? draft.parent.id : "");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const showTarget = action === "move" || action === "create" || action === "create-folder";
-  const target = library.folders.get(targetId);
-  const original = useMemo(() => entry && library.entries.find((item) => item.id === entry.id), [entry, library]);
-  const stale = entry && (!original || original.title !== entry.title || original.url !== entry.url || original.parentId !== entry.parentId || original.path !== entry.path);
-  const blocked = stale ? "书签已被移动、修改或删除，请关闭并重新查看。" : original?.protectedReason;
-  const invalidTarget = showTarget && (!target || target.protectedReason || target.id === entry?.parentId);
-  const unchanged = action === "rename" && title.trim() === entry?.title && url.trim() === entry.url;
-  const invalidTitle = action !== "delete" && action !== "move" && !title.trim();
-  const disabled = Boolean(busy || blocked || invalidTarget || unchanged || invalidTitle);
+  const site = getWebsite(entry.url);
+  const domain = site?.host.replace(/^www\./i, "") || "查看网址";
+  const title = entry.title || domain;
+  const protectedEntry = Boolean(entry.protectedReason);
+  const inspect = () => onEdit({ action: "details", entries: [entry] });
+  const contents = <>
+    <WebsiteIcon site={site} label={site ? domain : title} />
+    <span className="ws-entry-text"><strong>{title}</strong><small>{domain}</small></span>
+    {protectedEntry && <ShieldCheck className="ws-shield" aria-label={entry.protectedReason} />}
+  </>;
 
-  async function submit() {
-    if (disabled) return;
-    setBusy(true);
-    try {
-      if (draft.action === "create-folder") await onPropose({ action: "create-folder", title: title.trim(), parentId: targetId });
-      if (draft.action === "create") await onPropose({ action: "create", title: title.trim(), url: url.trim(), parentId: targetId });
-      if (draft.action === "rename") await onPropose({ action: "rename", bookmarkId: draft.entry.id, title: title.trim(),
-        ...(url.trim() !== draft.entry.url ? { url: url.trim() } : {}) });
-      if (draft.action === "move") await onPropose({ action: "move", bookmarkIds: [draft.entry.id], targetParentId: targetId });
-      if (draft.action === "delete") await onPropose({ action: "delete", bookmarkIds: [draft.entry.id] });
-      onClose();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "提案未保存，请重试");
-      setBusy(false);
-    }
-  }
-
-  return <PreviewDialog label={dialogTitles[action]} busy={busy} onClose={onClose}
-    description="提交后会进入待审核列表。审核通过前，浏览器书签保持原样。"
-    actions={<>
-      <button type="button" data-dialog-return className="extension-page__wide-secondary" onClick={onClose} disabled={busy}>取消</button>
-      <button type="submit" form="workspace-proposal" className="extension-page__wide-primary" disabled={disabled}>{busy ? "正在提交…" : "提交审核"}</button>
-    </>}>
-    <form id="workspace-proposal" className="ws-form" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
-      {entry && <div className="ws-original"><strong>{entry.title || "未命名书签"}</strong><span>{entry.path}</span><bdi dir="ltr">{entry.url}</bdi></div>}
-      {action !== "delete" && action !== "move" && <label className="preview-dialog__field"><span>{action === "create-folder" ? "文件夹名称" : "书签标题"}</span>
-        <input className="extension-control" value={title} disabled={busy} onChange={(event) => setTitle(event.target.value)} maxLength={256} required />
-      </label>}
-      {(action === "create" || action === "rename") && <label className="preview-dialog__field"><span>网址</span>
-        <input className="extension-control" type="url" value={url} disabled={busy} onChange={(event) => setUrl(event.target.value)} placeholder="https://" maxLength={2048} required />
-      </label>}
-      {showTarget && <label className="preview-dialog__field"><span>目标目录</span>
-        <select className="extension-control" value={targetId} disabled={busy} onChange={(event) => setTargetId(event.target.value)} required>
-          <option value="" disabled>选择目录</option>
-          {Array.from(library.folders.values()).map((folder) => <option key={folder.id} value={folder.id}
-            disabled={Boolean(folder.protectedReason || folder.id === entry?.parentId)}>
-            {folder.path}{folder.protectedReason ? "（受保护）" : folder.id === entry?.parentId ? "（当前位置）" : ""}
-          </option>)}
-        </select>
-      </label>}
-      {(blocked || error) && <p role="alert" className="ws-error">{blocked || error}</p>}
-    </form>
-  </PreviewDialog>;
+  return <article className={`ws-card${selected ? " is-selected" : ""}`}>
+    {selecting ? <button type="button" className="ws-entry" aria-pressed={selected} disabled={protectedEntry}
+      title={entry.protectedReason ?? title} onClick={onToggle}>
+      {contents}{!protectedEntry && <span className="ws-check" aria-hidden="true">{selected && <Check />}</span>}
+    </button> : <>
+      {site ? <a href={site.href} target="_blank" rel="noopener noreferrer" className="ws-entry" title={`${title}\n${entry.path}\n${entry.url}`}>{contents}</a>
+        : <button type="button" className="ws-entry" title={`${title}\n${entry.path}`} onClick={inspect}>{contents}</button>}
+      <BookmarkRowMenu bookmarkTitle={title} busy={false} isProtected={protectedEntry}>
+        <DropdownMenu.Item className="bookmark-row-menu__item" onSelect={inspect}><Info aria-hidden="true" />详情</DropdownMenu.Item>
+        <DropdownMenu.Item className="bookmark-row-menu__item" disabled={protectedEntry} onSelect={() => onEdit({ action: "rename", entries: [entry] })}>
+          <Pencil aria-hidden="true" />编辑
+        </DropdownMenu.Item>
+        <DropdownMenu.Item className="bookmark-row-menu__item" disabled={protectedEntry} onSelect={() => onEdit({ action: "move", entries: [entry] })}>
+          <FolderInput aria-hidden="true" />移动
+        </DropdownMenu.Item>
+        <DropdownMenu.Separator className="bookmark-row-menu__separator" />
+        <DropdownMenu.Item className="bookmark-row-menu__item bookmark-row-menu__item--danger" disabled={protectedEntry}
+          onSelect={() => onEdit({ action: "delete", entries: [entry] })}><Trash2 aria-hidden="true" />删除</DropdownMenu.Item>
+      </BookmarkRowMenu>
+    </>}
+  </article>;
 }
 
-export function BookmarkWorkspace({ onPropose }: { onPropose: SubmitProposal }) {
+type WorkspaceProps = {
+  reviewing: boolean; pending?: number; review: ReactNode; reviewError?: ReactNode;
+  notify: (message: string, tone: NoticeTone) => void;
+};
+
+export function BookmarkWorkspace({ reviewing, pending, review, reviewError, notify }: WorkspaceProps) {
   const { library, error, refresh } = useLibrary();
-  const [folderId, setFolderId] = useState("");
-  const [entryId, setEntryId] = useState("");
-  const [query, setQuery] = useState("");
-  const [page, setPage] = useState(0);
-  const [draft, setDraft] = useState<Draft>();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const recent = !reviewing && params.get("view") === "recent";
+  const folderId = !reviewing && !recent ? params.get("folder") : null;
+  const folder = library?.folders.get(folderId ?? "");
+  const initialQuery = params.get("q") ?? "";
+  const [query, setQuery] = useState(initialQuery);
+  const [sort, setSort] = useState<LibrarySort>("latest");
+  const [filter, setFilter] = useState<LibraryFilter>("all");
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [draft, setDraft] = useState<WorkspaceDraft>();
+  const [showNavigation, setShowNavigation] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Entry[]>([]);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const detailsRef = useRef<HTMLElement>(null);
-  const folder = library?.folders.get(folderId);
-  const parent = folder ?? library?.defaultFolder;
-  const matches = useMemo(() => {
-    if (!library) return [];
-    const entries = folder ? library.entries.slice(folder.start, folder.end) : library.entries;
-    const terms = query.trim().toLocaleLowerCase().split(/\s+/);
-    if (!terms[0]) return entries;
-    return entries.filter((entry) => {
-      const label = `${entry.title} ${entry.url} ${entry.path}`.toLocaleLowerCase();
-      return terms.every((term) => label.includes(term));
-    });
-  }, [library, folder, query]);
-  const pages = Math.ceil(matches.length / PAGE_SIZE);
-  const currentPage = Math.max(0, Math.min(pages - 1, page));
-  const visible = matches.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
-  const selected = visible.find((entry) => entry.id === entryId) ?? visible[0];
-  const website = selected && getWebsite(selected.url);
+  const menuRef = useRef<HTMLButtonElement>(null);
+  const parent = useMemo(() => {
+    if (!library) return;
+    const candidate = folder ?? library.defaultFolder;
+    return candidate && !candidate.protectedReason ? candidate : [...library.folders.values()].find(item => !item.protectedReason);
+  }, [library, folder]);
+  const matches = useMemo(() => library && !reviewing ? findLibraryEntries(library, folder, { query, filter, sort, recent }) : [],
+    [library, reviewing, folder, query, filter, sort, recent]);
+  const selectedIds = new Set(selected.map(entry => entry.id));
+  const visible = matches.slice(0, limit);
+  const heading = reviewing ? "提案审核" : folder?.label ?? (recent ? "最近收藏" : "全部书签");
+  const activeSelection = Boolean(selected.length);
 
+  const deselect = useCallback(() => { setSelecting(false); setSelected([]); }, []);
+  useEffect(() => {
+    setQuery(initialQuery);
+    setFilter("all");
+    setSort("latest");
+    setShowNavigation(false);
+    deselect();
+  }, [initialQuery, reviewing, recent, folderId, deselect]);
+  useEffect(() => {
+    setLimit(PAGE_SIZE);
+    listRef.current?.scrollTo(0, 0);
+  }, [reviewing, recent, folderId, sort, filter, query]);
   useEffect(() => {
     if (draft) return;
-    function focusSearch(event: KeyboardEvent) {
+    function handleKeys(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        setShowNavigation(false);
         searchRef.current?.select();
+      } else if (event.key === "Escape") {
+        if (showNavigation) {
+          setShowNavigation(false);
+          menuRef.current?.focus();
+        } else if (selecting) deselect();
+        else if (document.activeElement === searchRef.current) setQuery("");
       }
     }
-    document.addEventListener("keydown", focusSearch);
-    return () => document.removeEventListener("keydown", focusSearch);
-  }, [draft]);
+    document.addEventListener("keydown", handleKeys);
+    return () => document.removeEventListener("keydown", handleKeys);
+  }, [draft, deselect, selecting, showNavigation]);
 
-  function resetSelection(nextPage = 0) {
-    setEntryId("");
-    setPage(nextPage);
-    listRef.current?.scrollTo(0, 0);
+  function toggleSelection(entry: Entry) {
+    if (selectedIds.has(entry.id)) setSelected(selected.filter(item => item.id !== entry.id));
+    else if (selected.length < MAX_BOOKMARK_BATCH) setSelected([...selected, entry]);
+    else notify(`单次最多操作 ${MAX_BOOKMARK_BATCH} 条书签。`, "warning");
   }
 
-  if (error) return <div className="ws-empty" role="alert">{error}<button type="button" onClick={refresh}>重新读取</button></div>;
-  if (!library) return <p className="ws-empty" role="status">正在读取书签…</p>;
+  function openWorkspace(path: string) {
+    setShowNavigation(false);
+    setQuery("");
+    setFilter("all");
+    deselect();
+    void navigate(path);
+  }
+
+  function add(action: "create" | "create-folder") {
+    if (!parent) return;
+    setShowNavigation(false);
+    setDraft({ action, parentId: parent.id });
+  }
+
+  const search = <form role="search" className="ws-search" onSubmit={event => {
+    event.preventDefault();
+    if (reviewing) void navigate(`/workspace?q=${encodeURIComponent(query)}`);
+  }}>
+    <Search aria-hidden="true" />
+    <input ref={searchRef} placeholder={folder || recent ? "搜索当前范围…" : "搜索标题、网址或文件夹…"} aria-label="搜索书签"
+      autoComplete="off" value={query} onChange={event => { setQuery(event.target.value); if (selecting) deselect(); }} />
+    {query ? <button type="button" aria-label="清除搜索" onClick={() => { setQuery(""); searchRef.current?.focus(); }}><X aria-hidden="true" /></button>
+      : <kbd>Ctrl K</kbd>}
+  </form>;
+
   return <div className="ws-layout">
-    <nav className="ws-tree" aria-label="书签目录">
-      <div className="ws-caption"><h2>目录</h2>
-        {parent && <button type="button" title={parent.protectedReason ?? "新建文件夹"} aria-label="新建文件夹" disabled={Boolean(parent.protectedReason)} onClick={() => setDraft({ action: "create-folder", parent })}><FolderPlus aria-hidden="true" /></button>}
+    <header className="ws-topbar">
+      <div className="ws-brand">
+        <button ref={menuRef} className="ws-mobile-toggle" type="button" aria-label="书签导航" aria-expanded={showNavigation} aria-controls="ws-navigation"
+          onClick={() => setShowNavigation(!showNavigation)}>{showNavigation ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}</button>
+        <Link to="/workspace" aria-label="richkobe Bookmarks 书签库" onClick={() => setShowNavigation(false)}><AppBrand linkHome={false} /></Link>
       </div>
-      <div className="ws-scroll">
-        <button type="button" aria-current={!folder ? "true" : undefined} className={`ws-directory ws-all${folder ? "" : " is-selected"}`}
-          onClick={() => { setFolderId(""); resetSelection(); }}><Bookmark aria-hidden="true" /><span>全部书签</span><small>{library.entries.length}</small></button>
-        <DirectoryBranch folders={library.roots} current={folder?.id} onSelect={(id) => { setFolderId(id); resetSelection(); }} />
+      {search}
+      <button type="button" className="ws-primary ws-create" aria-label="添加书签" title={!parent ? "没有可写入的目录" : "添加书签"}
+        onClick={() => add("create")} disabled={!parent}><Plus aria-hidden="true" />添加<span>书签</span></button>
+    </header>
+    <nav className={`ws-tree${showNavigation ? " is-open" : ""}`} id="ws-navigation" aria-label="书签导航">
+      <div className="ws-shortcuts">
+        <button type="button" onClick={() => openWorkspace("/workspace")} aria-current={!reviewing && !recent && !folder ? "page" : undefined}>
+          <Bookmark aria-hidden="true" />全部书签<small>{library?.entries.length.toLocaleString()}</small>
+        </button>
+        <button type="button" onClick={() => openWorkspace("/workspace?view=recent")} aria-current={recent ? "page" : undefined}><Clock3 aria-hidden="true" />最近收藏</button>
+        <button type="button" onClick={() => openWorkspace("/workspace/review")} aria-current={reviewing ? "page" : undefined}>
+          <ClipboardCheck aria-hidden="true" />提案审核{Boolean(pending) && <small className="ws-count">{pending}</small>}
+        </button>
+      </div>
+      <div className="ws-caption"><h2>文件夹</h2>
+        <button type="button" title="新建文件夹" aria-label="新建文件夹" disabled={!parent} onClick={() => add("create-folder")}><FolderPlus aria-hidden="true" /></button>
+      </div>
+      <div className="ws-directories">
+        {library && <DirectoryBranch folders={library.roots} current={folder?.id} onSelect={id => openWorkspace(`/workspace?folder=${encodeURIComponent(id)}`)} />}
+      </div>
+      <div className="ws-shortcuts ws-tools">
+        <Link to="/manage"><Wrench aria-hidden="true" />整理工具</Link>
+        <Link to="/mcp"><Plug aria-hidden="true" />MCP 连接</Link>
+        <Link to="/options"><Settings aria-hidden="true" />设置</Link>
       </div>
     </nav>
-    <section className="ws-list" aria-label="书签列表">
-      <div className="ws-caption"><h2 title={folder?.path}>{folder?.label ?? "全部书签"}</h2><small role="status">{matches.length} 条</small>
-        {parent && <button type="button" className="ws-add" title={parent.protectedReason ?? "添加书签"} disabled={Boolean(parent.protectedReason)} onClick={() => setDraft({ action: "create", parent })}><BookmarkPlus aria-hidden="true" />添加书签</button>}
-      </div>
-      <label className="ws-search"><Search aria-hidden="true" />
-        <input type="search" aria-label="搜索书签" placeholder="搜索标题、网址或目录" ref={searchRef} value={query}
-          onChange={(event) => { setQuery(event.target.value); resetSelection(); }}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowDown" && visible.length) {
-              event.preventDefault();
-              listRef.current?.querySelector<HTMLButtonElement>("[aria-pressed='true']")?.focus();
-            }
-          }} />
-        {!query && <kbd>Ctrl K</kbd>}
-      </label>
-      <div className="ws-scroll" ref={listRef}>
-        {visible.map((entry, position) => <button key={entry.id} type="button" className="ws-entry" aria-pressed={entry.id === selected.id}
-          title={`${entry.title}\n${entry.path}`} tabIndex={entry.id === selected.id ? 0 : -1}
-          onClick={() => {
-            setEntryId(entry.id);
-            if (window.matchMedia("(max-width: 800px)").matches) detailsRef.current?.focus();
-          }}
-          onKeyDown={(event) => {
-            const target = { ArrowDown: position + 1, ArrowUp: position - 1, Home: 0, End: visible.length - 1 }[event.key];
-            if (target === undefined || !visible[target]) return;
-            event.preventDefault();
-            setEntryId(visible[target].id);
-            listRef.current?.querySelectorAll("button")[target]?.focus();
-          }}>
-          <WebsiteIcon url={entry.url} />
-          <span><strong>{entry.title || "未命名书签"}</strong><small>{getWebsite(entry.url)?.hostname || "本地网址"}　{entry.path}</small></span>
-          {entry.protectedReason && <ShieldCheck className="ws-shield" aria-label={entry.protectedReason} />}
-          <ChevronRight aria-hidden="true" />
-        </button>)}
-        {!matches.length && <div className="ws-empty"><Bookmark aria-hidden="true" />{query ? "没有匹配的书签" : "这里还没有书签"}
-          {query && <button type="button" onClick={() => setQuery("")}>清空搜索</button>}
+    <section className={`ws-content${showNavigation ? " is-obscured" : ""}`} aria-label={heading}>
+      {reviewError}
+      {!reviewing && error && <div className="ws-error" role="alert">{error}<button type="button" onClick={refresh}>重新读取</button></div>}
+      <div className="ws-toolbar">
+        <div className="ws-section-title"><h1 title={folder?.path}>{heading}</h1>
+          {!reviewing && library && <span aria-live="polite">{matches.length.toLocaleString()}</span>}
+        </div>
+        {!reviewing && !selecting && <div className="ws-controls">
+          <label className="ws-option" title="排序"><ArrowDownWideNarrow aria-hidden="true" />{sortOptions[sort]}
+            <select aria-label="排序" value={sort} onChange={event => setSort(event.target.value as LibrarySort)}>
+              {Object.entries(sortOptions).map(([value, label]) => (value !== "browser" || !recent) && <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <label className={`ws-option${filter !== "all" ? " is-filtered" : ""}`} title="筛选"><ListFilter aria-hidden="true" />{filter === "all" ? "筛选" : filterOptions[filter]}
+            <select aria-label="筛选" value={filter} onChange={event => setFilter(event.target.value as LibraryFilter)}>
+              {Object.entries(filterOptions).map(([value, label]) => (value !== "direct" || folder) && <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <button type="button" onClick={() => setSelecting(true)} disabled={!matches.length}><ListChecks aria-hidden="true" />多选</button>
+        </div>}
+        {!reviewing && selecting && <div className="ws-controls ws-bulk">
+          <span aria-live="polite">已选 {selected.length}/{MAX_BOOKMARK_BATCH}</span>
+          <button type="button" disabled={!activeSelection} onClick={() => setDraft({ action: "move", entries: selected })}><FolderInput aria-hidden="true" />移动</button>
+          <button type="button" disabled={!activeSelection} className="ws-danger" onClick={() => setDraft({ action: "delete", entries: selected })}><Trash2 aria-hidden="true" />删除</button>
+          <button type="button" onClick={deselect}>取消</button>
         </div>}
       </div>
-      {pages > 1 && <footer className="ws-pages">
-        <button type="button" disabled={!currentPage} onClick={() => resetSelection(currentPage - 1)}>上一页</button>
-        {currentPage + 1} / {pages}
-        <button type="button" disabled={currentPage + 1 === pages} onClick={() => resetSelection(currentPage + 1)}>下一页</button>
-      </footer>}
+      <div className="ws-results" ref={listRef}>
+        {reviewing ? review : !library ? !error && <p className="ws-empty" role="status">正在读取书签…</p> : visible.length ? <>
+          <div className="ws-grid">{visible.map(entry => <BookmarkCard key={entry.id} entry={entry} selecting={selecting}
+            selected={selectedIds.has(entry.id)} onToggle={() => toggleSelection(entry)} onEdit={setDraft} />)}</div>
+          {limit < matches.length && <div className="ws-load"><button type="button" onClick={() => setLimit(limit + PAGE_SIZE)}>
+            加载更多（已显示 {limit} / {matches.length}）<ChevronDown aria-hidden="true" /></button></div>}
+        </> : <div className="ws-empty">
+          {query || filter !== "all" ? <><Search aria-hidden="true" /><h2>没有符合条件的书签</h2>
+            <button type="button" onClick={() => { setQuery(""); setFilter("all"); }}>清除搜索和筛选</button></>
+            : <><Bookmark aria-hidden="true" /><h2>{folder ? "这个文件夹还是空的" : "还没有收藏书签"}</h2>
+              <div className="ws-actions"><button type="button" disabled={!parent} onClick={() => add("create")}>添加书签</button><Link to="/import">导入书签</Link></div></>}
+        </div>}
+      </div>
     </section>
-    <aside className="ws-detail" tabIndex={-1} ref={detailsRef} aria-label="书签详情">
-      <div className="ws-caption"><h2>书签详情</h2></div>
-      {selected ? <div className="ws-scroll" key={selected.id}>
-        <WebsiteIcon url={selected.url} />
-        <h3><DetailText value={selected.title || "未命名书签"} label="标题" /></h3>
-        {website ? <a className="ws-open" href={website.href} target="_blank" rel="noopener noreferrer">打开网页<ArrowUpRight aria-hidden="true" /></a>
-          : <p className="ws-muted">仅可打开不含账号信息的 HTTP 或 HTTPS 地址。</p>}
-        <dl>
-          <dt>所在目录</dt><dd>{selected.path}</dd>
-          <dt>网址</dt><dd dir="ltr"><DetailText value={selected.url} label="网址" /></dd>
-          <dt>收藏时间</dt><dd>{selected.dateAdded ? new Date(selected.dateAdded).toLocaleString("zh-CN") : "未知"}</dd>
-        </dl>
-        {selected.protectedReason ? <div className="ws-protected"><ShieldCheck aria-hidden="true" />{selected.protectedReason}</div>
-          : <><div className="ws-actions">
-            <button type="button" onClick={() => setDraft({ action: "rename", entry: selected })}><Pencil aria-hidden="true" />编辑</button>
-            <button type="button" onClick={() => setDraft({ action: "move", entry: selected })}><FolderInput aria-hidden="true" />移动</button>
-            <button type="button" className="ws-danger" onClick={() => setDraft({ action: "delete", entry: selected })}><Trash2 aria-hidden="true" />删除</button>
-          </div><p className="ws-muted">所有修改先提交审核，批准后才写入书签。</p></>}
-      </div> : <div className="ws-empty">选中书签后可查看详情</div>}
-    </aside>
-    {draft && <ProposalDialog draft={draft} library={library} onPropose={onPropose} onClose={() => setDraft(undefined)} />}
+    {draft && library && <WorkspaceEditor draft={draft} library={library} onClose={() => setDraft(undefined)} onSaved={(message, tone) => {
+      setDraft(undefined);
+      deselect();
+      notify(message, tone);
+      void refresh();
+    }} />}
   </div>;
 }

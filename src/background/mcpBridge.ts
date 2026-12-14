@@ -1,6 +1,7 @@
 import {
-  disableMcp, getMcpConfig, MCP_CONFIG_KEY, MCP_PERMISSION, MCP_STATE_KEY, supportsMcp, type McpState,
+  controlMethods, disableMcp, getMcpConfig, MCP_CONFIG_KEY, MCP_CONTROL, MCP_PERMISSION, MCP_STATE_KEY, supportsMcp, type McpState,
 } from "../app/services/mcpConnection";
+import { parseLocalConfig } from "../app/services/mcpClientConfig";
 import { handleMcpRequest } from "../app/services/mcpProposals";
 
 const HELLO = "mcp.host.hello";
@@ -19,9 +20,40 @@ export function initializeMcpBridge() {
   let port: chrome.runtime.Port | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let retry = 0;
+  let connected: McpState | undefined;
+  const pending = new Map<string, { method: string; reply: (response: unknown) => void; timeout: ReturnType<typeof setTimeout> }>();
+
+  function finish(id: string, result: unknown) {
+    const entry = pending.get(id);
+    if (!entry) return;
+    pending.delete(id);
+    clearTimeout(entry.timeout);
+    entry.reply(result);
+  }
+
+  chrome.runtime.onMessage?.addListener((message, sender, reply) => {
+    if (message?.type !== MCP_CONTROL || sender.id !== chrome.runtime.id ||
+        sender.url?.split("#")[0] !== chrome.runtime.getURL("options/index.html") ||
+        !controlMethods.includes(message.method)) return false;
+    if (!port || !connected?.lanSupported || !withinLimit(message) || pending.size >= 16) {
+      reply({ error: "请先连接浏览器并确认已安装新版宿主。" });
+      return false;
+    }
+    const id = crypto.randomUUID();
+    const timeout = setTimeout(() => finish(id, { error: "操作超时，请刷新状态后重试。" }), 20000);
+    pending.set(id, { method: message.method, reply, timeout });
+    try {
+      port.postMessage({ id, type: "request", method: message.method, payload: message.payload });
+    } catch {
+      finish(id, { error: "连接已断开，请重新连接浏览器。" });
+    }
+    return true;
+  });
 
   function disconnect() {
     generation++;
+    connected = undefined;
+    for (const id of pending.keys()) finish(id, { error: "浏览器已断开。" });
     clearTimeout(timer);
     const previous = port;
     port = undefined;
@@ -81,7 +113,12 @@ export function initializeMcpBridge() {
           clearTimeout(timer);
           ready = true;
           retry = 0;
-          return report({ status: "connected" });
+          const config = parseLocalConfig(payload.localConfig);
+          connected = { status: "connected", lanSupported: payload.lanSupported === true, ...(config ? { localConfig: config } : {}) };
+          return report(connected);
+        }
+        if (type === "response" && pending.get(id)?.method === method) {
+          return finish(id, error ? { error: error.message || "宿主请求失败。" } : { payload });
         }
         if (type !== "request" || typeof id !== "string" || !/^[\w.:-]{1,128}$/.test(id) ||
             typeof method !== "string" || !method || method.length > 128 || error) return;
@@ -92,6 +129,10 @@ export function initializeMcpBridge() {
         );
         if (generation !== attempt) return;
         try {
+          if (connected && "payload" in result && !payload?.remoteDeviceId && !payload?.testProbe) {
+            connected = { ...connected, lastCall: Date.now() };
+            report(connected);
+          }
           native.postMessage(withinLimit(result) ? result : {
             ...reply, error: { code: "RESULT_TOO_LARGE", message: "结果过大，请缩小查询范围。" },
           });

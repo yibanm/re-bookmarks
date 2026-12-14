@@ -65,7 +65,7 @@ function proposalInput(input) {
   return action === "move" ? { ...targets, targetParentId } : { ...targets, confirmDelete: true };
 }
 
-export function createMcpServer(bridge) {
+export function createMcpServer(bridge, { remote = false } = {}) {
   const server = new McpServer({ name: "remarks-bookmarks", title: "richkobe Bookmarks", version: "0.1.0" });
 
   function register(name, method, description, fields, result, prepare, readOnly = true) {
@@ -98,6 +98,7 @@ export function createMcpServer(bridge) {
       parentId: id.optional(), targetParentId: id.optional(), title: title.optional(), url: url.optional(),
       confirmDelete: z.boolean().optional(),
     }, proposal, proposalInput, false);
+  if (remote) return server;
   register("remarks_list_proposals", "proposals.list", "List pending MCP proposals or view their review history.",
     { ...pagination, status: z.enum(["pending", "all"]).default("pending") }, page(proposal));
   register("remarks_cancel_proposal", "proposals.cancel", "Withdraw a pending MCP proposal. Browser bookmarks stay unchanged.",
@@ -106,5 +107,11 @@ export function createMcpServer(bridge) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  serveStdio(() => createMcpServer(new NamedPipeBridgeClient()));
+  const bridge = new NamedPipeBridgeClient();
+  serveStdio(() => createMcpServer(process.env.REMARKS_MCP_TEST_PROBE === "1" ? {
+    request(method, input) {
+      if (method !== "mcp.bookmarks.status") throw new Error("Only status is available in a connection test.");
+      return bridge.request(method, { ...input, testProbe: true });
+    },
+  } : bridge));
 }

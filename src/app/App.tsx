@@ -23,6 +23,7 @@ import {
 import { useAppStore } from "./store/useAppStore";
 
 const WorkspacePage = lazy(() => import("./components/WorkspaceReview"));
+const McpPage = lazy(() => import("./components/McpSettings"));
 
 type AppProps = {
   defaultView?: "popup" | "options" | "sidebar";
@@ -42,7 +43,9 @@ function AppRoutes({ defaultView = "popup" }: AppProps) {
     const titles: Record<string, string> = {
       "/": defaultView === "options" && settings.onboardingCompleted ? "设置" : "",
       "/options": "设置",
-      "/workspace": "书签工作台",
+      "/workspace": "书签库",
+      "/mcp": "MCP 连接",
+      "/welcome": "快速上手",
       "/workspace/review": "提案审核",
     };
     const title = titles[location.pathname];
@@ -93,13 +96,8 @@ function AppRoutes({ defaultView = "popup" }: AppProps) {
     window.scrollTo(0, 0);
   }, [location.pathname]);
 
-  const home = settings.onboardingCompleted
-    ? defaultView === "options"
-      ? <Options />
-      : defaultView === "sidebar"
-        ? <SidebarHome />
-        : <PopupHome />
-    : <Onboarding defaultView={defaultView} />;
+  const home = isPopupWindow ? <PopupHome /> : isSidebarWindow ? <SidebarHome />
+    : settings.onboardingCompleted ? <Options /> : <Onboarding defaultView={defaultView} />;
 
   const workspace = <Suspense fallback={<p role="status" className="extension-empty">正在打开书签工作台…</p>}>
     <WorkspacePage />
@@ -121,6 +119,8 @@ function AppRoutes({ defaultView = "popup" }: AppProps) {
           element={home}
         />
         <Route path="/options" element={<Options />} />
+        <Route path="/welcome" element={<Onboarding defaultView={defaultView} />} />
+        <Route path="/mcp" element={<Suspense fallback={<p role="status" className="extension-empty">正在读取 MCP 连接…</p>}><McpPage /></Suspense>} />
         <Route path="/home" element={isPopupWindow ? <PopupHome /> : <SidebarHome />} />
         <Route path="/preview" element={<Preview />} />
         <Route path="/report" element={<Report />} />

@@ -203,7 +203,7 @@ function optionsHarness(settings, storage, provider) {
     "./Switch": { Switch: () => null },
     "./AIProtocolFields": { AIProtocolFields: () => null },
     "./ModelOptionsList": { ModelOptionsList: () => null },
-    "./McpSettings": { McpSettings: () => null },
+    "../../styles/quick-settings.css": {},
     "../services/aiProvider": provider,
     "../services/history": {},
     "../services/sidePanel": { canOpenExtensionSidebar: () => true },

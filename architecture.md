@@ -35,7 +35,7 @@ flowchart LR
 
 | 模块 | 负责什么 |
 | --- | --- |
-| `src/app/components/`、`src/app/hooks/` | 页面交互、表单、确认和结果展示。整理审核、推荐处理和书签管理分别从 `Preview`、`Recommendations`、`ManageBookmarks` 进入。 |
+| `src/app/components/`、`src/app/hooks/` | 页面交互、表单、确认和结果展示。`BookmarkWorkspace` 和 `WorkspaceReview` 共用书签库导航。整理审核、推荐处理和整理工具分别从 `Preview`、`Recommendations`、`ManageBookmarks` 进入。 |
 | `src/app/store/` | 聚合设置、书签、推荐和报告，提供页面级加载和刷新入口。见 [useAppStore.ts](src/app/store/useAppStore.ts)。 |
 | `organizer`、`previewReview`、`recommendations` | 生成整理计划、计算审核决策、维护待处理推荐，执行已批准的移动并生成报告。见 [organizer.ts](src/app/services/organizer.ts)、[previewReview.ts](src/app/services/previewReview.ts)、[recommendations.ts](src/app/services/recommendations.ts)。 |
 | `bookmarks`、`storage`、`backups`、`importBookmarks` | 封装浏览器书签和本地存储操作，提供备份恢复及导入流程。见 [bookmarks.ts](src/app/services/bookmarks.ts)、[storage.ts](src/app/services/storage.ts)、[backups.ts](src/app/services/backups.ts)、[importBookmarks.ts](src/app/services/importBookmarks.ts)。 |
@@ -46,12 +46,18 @@ flowchart LR
 
 ## 关键流程
 
-### 工作台与本机 MCP
+### 书签库与手动编辑
 
-1. [工作台](src/app/components/BookmarkWorkspace.tsx) 和 [提案审核](src/app/components/WorkspaceReview.tsx) 分别使用 Options 的 `#/workspace` 和 `#/workspace/review` 路由。工作台在浏览器内读取书签，提交变更与外部助手共用[提案服务](src/app/services/mcpProposals.ts)。
-2. Windows Edge 的[设置开关](src/app/components/McpSettings.tsx)通过用户手势申请 `nativeMessaging`。配对 ID 和开关写入 `storage.local`，连接状态写入 `storage.session`。关闭开关会断开连接并移除权限。Firefox 不声明此权限。
-3. [后台桥接](src/background/mcpBridge.ts)连接已注册的原生宿主，校验协议和配对 ID，按方法白名单分发请求。宿主限当前用户，允许指定扩展来源，以首个成功连接的 Edge 配置文件配对。服务按调用连接命名管道，无需网络端口。具体工具和重配方式见 [MCP 指南](mcp-server/README.md)。
-4. 助手只可查询书签、提交提案、查看 MCP 提案回执和撤回待审的 MCP 提案。查询网址仅保留 HTTP(S) 源和路径。提案在本地保存原值与目标值，单批最多 20 项，队列最多 100 条，待审提案 30 天后过期。
+1. [书签库](src/app/components/BookmarkWorkspace.tsx) 使用 Options 路由 `#/workspace`，支持 `?q=` 搜索、`?folder=` 按目录 ID 定位、`?view=recent` 查看最新 100 条收藏。`#/workspace/review` 打开[提案审核](src/app/components/WorkspaceReview.tsx)，追加 `?view=history` 查看执行记录。左侧的整理工具、MCP 连接和设置分别指向 `/manage`、`/mcp` 和 `/options`。
+2. [本地索引](src/app/services/bookmarkLibrary.ts) 合并浏览器书签树、只读标记和白名单，按 ID 区分重名目录，跳过分隔符。目录默认包含子目录，可筛选直属书签。搜索、排序和筛选仅在本地执行，结果每次渲染 100 条。书签事件或白名单变化触发重新读取。网站图标仅用浏览器本地缓存，缺失时展示首字母。
+3. [编辑对话框](src/app/components/WorkspaceEditor.tsx) 使用[书签变更服务](src/app/services/mcpProposals.ts)的 `prepareWorkspaceChange` 捕获快照，再调用 `applyWorkspaceChange`。单条新增、改名、移动和新建目录直接写入。删除、改网址及批量操作先预览确认，再保存 `manual` 备份并写入执行记录。单批最多 20 条，按项复核最新快照和保护规则。失败项保留原因，旧版待审核记录继续由用户处理。
+
+### MCP 提案审核
+
+1. [提案服务](src/app/services/mcpProposals.ts) 复用书签库的校验与写入流程。助手仅提交待审核提案。审核页按来源显示本机或局域网设备名称。局域网助手只能查看自己的待办数量，不能查看提案列表、撤回或批准提案。
+2. Windows Edge 的[本机连接页](src/app/components/McpSettings.tsx)仅在用户点击时申请 `nativeMessaging`。配对 ID 和开关写入 `storage.local`，连接状态写入 `storage.session`。关闭连接会断开宿主并移除权限。Firefox 不声明此权限。
+3. [后台桥接](src/background/mcpBridge.ts)连接已注册的原生宿主，校验协议和配对 ID，仅接受同扩展 Options 页发来的 LAN 控制命令。宿主仅对当前用户开放，按用户启用的私有 IPv4 地址绑定 TLS 服务。每个远端设备须单独授权；宿主按子网和令牌认证限制请求，远端仅有查询、状态与提案提交接口。具体策略和配对方式见 [MCP 指南](mcp-server/README.md)。
+4. 本机助手可查询书签、提交提案、查看本机 MCP 提案回执和撤回本机待审的 MCP 提案。远端可查询状态与书签并提交提案，无权读取其他来源提案、撤回或审批。查询网址仅保留 HTTP(S) 源和路径。提案在本地保存原值与目标值，单批最多 20 项，队列最多 100 条，待审提案 30 天后过期。
 5. 批准入口只在扩展内。执行前复核快照和保护规则，删除或修改网址还需单独确认。保存 `pre-proposal` 备份失败时停止写入。记录执行中状态，逐项检查并记录结果。中断后禁止自动重放。备份沿用最近五份的保留规则。
 
 ### 生成预览与执行整理
@@ -67,7 +73,7 @@ flowchart LR
 
 ## 扩展安全边界
 
-- **书签写入与审核**。AI 整理和推荐必须先展示方案、取得确认，再走 `executeMovePlans`。新增批量写入须先展示范围、取得确认、等待可用备份保存成功。逐项复核源书签、目标和白名单，记录部分失败。目录审批和书签审批分别计数，人工改目标后重新审核。恢复先创建保护点，按现有例外处理受保护对象及 ID 重映射。普通单删有确认，手动移动由用户显式触发，两者目前未统一接入批量备份流程。 [整理](src/app/services/organizer.ts) · [审核](src/app/services/previewReview.ts) · [恢复](src/app/services/backups.ts)
+- **书签写入与审核**。AI 整理和推荐必须先展示方案、取得确认，再走 `executeMovePlans`。书签库单删、改网址和新增批量写入须先展示范围、取得确认、等待可用备份保存成功。逐项复核源书签、目标和白名单，记录部分失败。目录审批和书签审批分别计数，人工改目标后重新审核。恢复先创建保护点，按现有例外处理受保护对象及 ID 重映射。旧版整理工具的单项操作沿用 `ManageBookmarks` 流程。 [整理](src/app/services/organizer.ts) · [审核](src/app/services/previewReview.ts) · [恢复](src/app/services/backups.ts)
 - **AI 建议与检测结果**。AI 结果按当前输入 ID 和字段校验，保留 `id`、`decision`、`categoryPath`（兼容 `category`）、`confidence` 和 `reason` 语义。无凭据、无权限、无效响应和低依据项保留失败或待审核状态。目录路径复用 `normalizeFolderPath` / `normalizeCategoryPath`，尊重分类数量与层级限制。链接检测结果供复核，访问受限和短期失败不等于确定失效。 [Provider](src/app/services/aiProvider.ts) · [链接检测](src/app/services/bookmarkTasks.ts)
 - **隐私与权限**。AI 准备 URL 时复用 `sanitizeUrl`，合法地址默认去掉 query 和 hash。网站元数据和链接检测直接访问目标网址。API Key 经 `storage.ts` 保存到本地扩展设置，禁止进入报告、备份、导出或日志。`history` 保持可选，仅在开启常访问时申请，拒绝和撤销后降级，历史限本地使用。Firefox 网站授权在用户手势内发起。异常 URL 返回原文与 AI 原始响应调试日志仍属已知缺口。 [URL 处理](src/app/services/rules.ts) · [设置](src/app/components/Options.tsx) · [网站权限](src/app/services/hostPermissions.ts) · [隐私说明](docs/privacy-policy.md)
 - **后台任务与跨页面状态**。消息参数须在运行时校验，写回检查任务 ID 和保护指纹。恢复只使用 `selectedBookmarkIds` 的原范围，缺失时显式失败。页面内 Store、Promise 队列和 `AbortController` 限各自运行上下文，跨页面通过持久化和消息协作。长任务明确取消、超时、后台中断和迟到结果的语义。 [任务服务](src/app/services/previewTask.ts) · [本地存储](src/app/services/storage.ts)

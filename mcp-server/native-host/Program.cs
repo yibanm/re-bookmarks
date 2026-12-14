@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
-internal sealed class Program
+internal sealed partial class Program
 {
     private const string PipeName = "ReMarks.Bookmarks.MCP.v1";
     private const int MaxFrame = 1_048_576;
@@ -26,7 +26,7 @@ internal sealed class Program
     private sealed record Failure(string Code, string Message);
     private sealed record Message(string Id, string Type, string Method, JsonElement? Payload, Failure? Error)
     {
-        public Message Reply(object data) => new(Id, "response", Method, JsonSerializer.SerializeToElement(data), null);
+        public Message Reply(object data) => new(Id, "response", Method, JsonSerializer.SerializeToElement(data, Json), null);
         public Message Reject(string code, string reason) => new(Id, "response", Method, null, new(code, reason));
     }
 
@@ -41,7 +41,7 @@ internal sealed class Program
 
     private static bool Pair(Guid profile)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "paired-profile.txt");
+        var path = ProfilePath();
         if (!File.Exists(path))
         {
             var staged = $"{path}.{Guid.NewGuid():N}.tmp";
@@ -93,14 +93,18 @@ internal sealed class Program
                 await Write(Output, hello.Reject("PROFILE_MISMATCH", "Disconnect the previous profile and reset pairing first."));
                 return 4;
             }
-            await Write(Output, hello.Reply(new { protocolVersion = 1, profileId = profile, pipeName }));
             using var stop = new CancellationTokenSource();
-            var listener = Listen(first, pipeName, profile, stop.Token);
-            var reader = Task.Run(ReadResponses);
-            var finished = await Task.WhenAny(listener, reader);
-            stop.Cancel();
-            await finished;
-            return 0;
+            using var controls = new HostControls(profile, pipeName);
+            await Write(Output, hello.Reply(new { protocolVersion = 1, profileId = profile, pipeName,
+                localConfig = controls.Config, lanSupported = controls.Available }));
+            try
+            {
+                var listener = Listen(first, pipeName, profile, controls, stop.Token);
+                var reader = Task.Run(() => ReadResponses(controls, stop.Token));
+                await await Task.WhenAny(listener, reader);
+                return 0;
+            }
+            finally { stop.Cancel(); }
         }
         catch (EndOfStreamException) { return 0; }
         catch (Exception error)
@@ -114,7 +118,7 @@ internal sealed class Program
         new(name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | flags);
 
-    private static async Task Listen(NamedPipeServerStream first, string name, Guid profile, CancellationToken stop)
+    private static async Task Listen(NamedPipeServerStream first, string name, Guid profile, HostControls controls, CancellationToken stop)
     {
         var waiting = first;
         using var capacity = new SemaphoreSlim(32);
@@ -124,11 +128,11 @@ internal sealed class Program
             await waiting.WaitForConnectionAsync(stop);
             var connection = waiting;
             waiting = OpenPipe(name);
-            _ = Serve(connection, profile, stop).ContinueWith(completed => capacity.Release(), stop);
+            _ = Serve(connection, profile, controls, stop).ContinueWith(completed => capacity.Release(), stop);
         }
     }
 
-    private static async Task Serve(NamedPipeServerStream pipe, Guid profile, CancellationToken stop)
+    private static async Task Serve(NamedPipeServerStream pipe, Guid profile, HostControls controls, CancellationToken stop)
     {
         await using var connection = pipe;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -144,7 +148,8 @@ internal sealed class Program
             }
             await Write(pipe, hello.Reply(new { protocolVersion = 1, profileId = profile, extensionConnected = true }), token);
             var request = await Read(pipe, token);
-            if (request.Type != "request" || !Methods.Contains(request.Method) || request.Id == hello.Id)
+            if (request.Type != "request" || !Methods.Contains(request.Method) || request.Id == hello.Id ||
+                !controls.ValidSource(hello.Payload!.Value, request))
             {
                 await Write(pipe, request.Reject("METHOD_NOT_ALLOWED", "Invalid bridge request."), token);
                 return;
@@ -155,9 +160,7 @@ internal sealed class Program
             if (!Pending.TryAdd(id, completion)) return;
             try
             {
-                await OutputLock.WaitAsync(token);
-                try { await Write(Output, request with { Id = id }, token); }
-                finally { OutputLock.Release(); }
+                await WriteExtension(request with { Id = id }, token);
                 var response = await completion.Task.WaitAsync(TimeSpan.FromSeconds(30), token);
                 await Write(pipe, response.Method == request.Method ? response with { Id = request.Id } :
                     request.Reject("METHOD_MISMATCH", "richkobe Bookmarks replied to a different method."), token);
@@ -171,11 +174,19 @@ internal sealed class Program
         catch (Exception error) when (error is IOException or OperationCanceledException or InvalidDataException or JsonException) { }
     }
 
-    private static async Task ReadResponses()
+    private static async Task WriteExtension(Message message, CancellationToken token)
+    {
+        await OutputLock.WaitAsync(token);
+        try { await Write(Output, message, token); }
+        finally { OutputLock.Release(); }
+    }
+
+    private static async Task ReadResponses(HostControls controls, CancellationToken token)
     {
         while (true)
         {
-            var response = await Read(Input, CancellationToken.None);
+            var response = await Read(Input, token);
+            if (response.Type == "request") _ = controls.Handle(response, token);
             if (response.Type == "response" && Pending.TryGetValue(response.Id, out var completion))
                 completion.TrySetResult(response);
         }

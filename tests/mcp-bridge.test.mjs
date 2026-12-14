@@ -15,6 +15,11 @@ function setup({ grant = true, edge = true } = {}) {
   const { values } = setupBrowser();
   Object.defineProperty(navigator, "userAgent", { configurable: true, value: `Windows NT 10.0 Chrome/156 ${edge ? "Edg/159.0" : ""}` });
   chrome.runtime.getManifest = () => ({ optional_permissions: ["nativeMessaging"] });
+  chrome.runtime.id = "extension";
+  chrome.runtime.onMessage = event();
+  chrome.runtime.sendMessage = message => new Promise(resolve => chrome.runtime.onMessage.emit(message, {
+    id: "extension", url: chrome.runtime.getURL("options/index.html") + "#/mcp",
+  }, resolve));
   const ports = [];
   let permission = false;
   const session = {};
@@ -131,4 +136,48 @@ test("临时读取失败不重置配对，缺失标识可手动重试", async ()
   await tick();
   assert.ok(ports.at(-1).messages[0].payload.profileId);
   await connection.disableMcp();
+});
+
+test("MCP 配置来自握手，控制响应按请求匹配，授权信息不进入存储", async () => {
+  const { ports, values } = setup();
+  await connection.enableMcp();
+  await tick();
+  const [port] = ports;
+  const [hello] = port.messages;
+  const localConfig = { command: "D:/Node/node.exe", args: ["D:/书签 服务/src/server.mjs"] };
+  port.onMessage.emit({ ...hello, type: "response", payload: { ...hello.payload, localConfig, lanSupported: true } });
+  await tick();
+  assert.deepEqual((await connection.getMcpState()).localConfig, localConfig);
+  const query = { type: connection.MCP_CONTROL, method: "mcp.lan.add", payload: { name: "笔记本" } };
+  chrome.runtime.onMessage.emit(query, { id: "other", url: "https://example.test" }, () => assert.fail());
+  chrome.runtime.onMessage.emit(query, { id: chrome.runtime.id, url: chrome.runtime.getURL("popup/index.html") }, () => assert.fail());
+  assert.equal(port.messages.length, 1);
+  const created = connection.controlMcp(query.method, query.payload);
+  const control = port.messages.at(-1);
+  port.onMessage.emit({ ...control, type: "response", method: "mcp.lan.stop", payload: {} });
+  port.onMessage.emit({ ...control, type: "response", payload: { token: "test-device-token" } });
+  assert.equal((await created).token, "test-device-token");
+  request(port, "mcp.bookmarks.status", { testProbe: true });
+  await tick();
+  assert.equal((await connection.getMcpState()).lastCall, undefined);
+  request(port, "mcp.bookmarks.status");
+  await tick();
+  assert.ok((await connection.getMcpState()).lastCall > 0);
+  assert.ok(!JSON.stringify([values, await connection.getMcpState()]).includes("test-device-token"));
+  const interrupted = assert.rejects(connection.controlMcp("mcp.lan.status"), /断开/);
+  await connection.disableMcp();
+  await interrupted;
+});
+
+test("生成可粘贴的 JSON 和 TOML，保留中文及空格，排除额外参数和无效路径", async () => {
+  const { parseLocalConfig, localClientConfig, remoteClientConfig } = await loadService("src/app/services/mcpClientConfig.ts");
+  const config = parseLocalConfig({ command: '"C:\\Program Files\\node.exe"', args: ["D:\\文档\\MCP 服务\\server.mjs"], extra: true });
+  assert.deepEqual(config, { command: "C:/Program Files/node.exe", args: ["D:/文档/MCP 服务/server.mjs"] });
+  assert.deepEqual(JSON.parse(localClientConfig(config, "json")).mcpServers["remarks-bookmarks"], config);
+  assert.match(localClientConfig(config, "toml"), /\[mcp_servers\.remarks-bookmarks\]\ncommand = "C:\/Program Files\/node.exe"/);
+  for (const invalid of [null, { ...config, args: ["server.mjs"] }, { ...config, args: [...config.args, "--extra"] }, { ...config, command: "C:/bad.exe" }]) assert.equal(parseLocalConfig(invalid), undefined);
+  const access = { url: "https://example.test/mcp", token: "test-token", certificate: "do-not-include" };
+  const direct = JSON.parse(remoteClientConfig(access, "json")).mcpServers["remarks-bookmarks"];
+  assert.deepEqual(direct, { type: "http", url: access.url, headers: { Authorization: "Bearer test-token" } });
+  assert.match(remoteClientConfig(access, "toml"), /http_headers = \{ Authorization = "Bearer test-token" \}/);
 });

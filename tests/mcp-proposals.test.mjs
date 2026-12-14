@@ -6,6 +6,74 @@ import { setupBrowser } from "./browser-mock.mjs";
 
 const servicePath = fileURLToPath(new URL("../src/app/services/mcpProposals.ts", import.meta.url));
 
+test("manual creation, rename and single moves save directly without adding to the review queue", async () => {
+  const { find, values } = setupBrowser();
+  const service = await loadService(servicePath, "workspace-direct");
+  const save = async change => service.applyWorkspaceChange(await service.prepareWorkspaceChange(change));
+  await save({ action: "create", title: "书签", url: "https://example.test/new", parentId: "target" });
+  await save({ action: "create-folder", title: "目录", parentId: "target" });
+  await save({ action: "rename", bookmarkId: "a", title: "新标题" });
+  await save({ action: "move", bookmarkIds: ["a"], targetParentId: "target" });
+  assert.deepEqual(find("target").children.map(node => node.title), ["书签", "目录", "新标题"]);
+  assert.deepEqual(await service.getMcpProposals(), []);
+  assert.equal(values["remarks.backupHistory"], undefined);
+});
+
+test("manual batch preview is stable and partial failures are recorded for recovery", async () => {
+  const { find, values } = setupBrowser({ failMoveId: "b" });
+  const service = await loadService(servicePath, "workspace-batch");
+  const plan = await service.prepareWorkspaceChange({ action: "move", bookmarkIds: ["a", "b"], targetParentId: "target" });
+  await assert.rejects(service.applyWorkspaceChange(plan), /确认/);
+  find("a").title = "已改变";
+  await assert.rejects(service.applyWorkspaceChange(plan, true), /已变化/);
+  assert.equal(values["remarks.backupHistory"], undefined);
+  find("a").title = plan.items[0].title;
+  const result = await service.applyWorkspaceChange(plan, true);
+  assert.equal(result.succeededCount, 1);
+  assert.equal(result.failures[0].id, "b");
+  assert.equal(find("a").parentId, "target");
+  assert.notEqual(find("b").parentId, "target");
+  assert.equal(values["remarks.backupHistory"][0].kind, "manual");
+  const records = await service.getMcpProposals();
+  assert.equal(records[0].status, "partial");
+  assert.equal(records[0].source, "workspace");
+  assert.deepEqual(await service.getMcpProposals(false), []);
+});
+
+test("manual URL edits and deletions require a confirmation, backup and current whitelist", async () => {
+  const { find } = setupBrowser({ failStorageKey: "remarks.backupHistory" });
+  const service = await loadService(servicePath, "workspace-blocked");
+  for (const input of [{ action: "rename", bookmarkId: "a", url: "https://new.example.test" }, { action: "delete", bookmarkId: "a" }]) {
+    const plan = await service.prepareWorkspaceChange(input);
+    await assert.rejects(service.applyWorkspaceChange(plan), /确认/);
+    await assert.rejects(service.applyWorkspaceChange(plan, true), /备份/);
+    assert.equal(find("a").url, "https://a.test/");
+  }
+  const plan = await service.prepareWorkspaceChange({ action: "rename", bookmarkId: "a", title: "改变" });
+  await chrome.storage.local.set({ "remarks.bookmarkWhitelist": [{ type: "bookmark", id: "a" }] });
+  await assert.rejects(service.applyWorkspaceChange(plan), /白名单/);
+  assert.equal(find("a").title, "中文资料");
+});
+
+test("LAN requests only count their own proposals and cannot list or cancel any", async () => {
+  setupBrowser();
+  const service = await loadService(servicePath, "lan-origin");
+  const first = { remoteDeviceId: "desktop-a", remoteDeviceName: "办公室" };
+  const second = { remoteDeviceId: "desktop-b", remoteDeviceName: "笔记本" };
+  const proposal = { action: "rename", bookmarkId: "a", title: "书签" };
+  const receipt = await service.handleMcpRequest("mcp.bookmarks.propose", { ...first, ...proposal });
+  await service.handleMcpRequest("mcp.bookmarks.propose", proposal);
+  assert.equal((await service.handleMcpRequest("mcp.bookmarks.status", first)).pendingProposals, 1);
+  assert.equal((await service.handleMcpRequest("mcp.bookmarks.status", second)).pendingProposals, 0);
+  assert.equal((await service.getMcpProposals()).find(item => item.id === receipt.id).remoteDeviceName, "办公室");
+  await assert.rejects(service.handleMcpRequest("mcp.bookmarks.proposals.list", first));
+  await assert.rejects(service.handleMcpRequest("mcp.bookmarks.proposals.cancel", { ...first, proposalId: receipt.id }));
+  await assert.rejects(service.handleMcpRequest("mcp.bookmarks.status", { remoteDeviceName: first.remoteDeviceName }));
+  assert.equal((await service.handleMcpRequest("mcp.bookmarks.proposals.list", {})).total, 1);
+  await assert.rejects(service.handleMcpRequest("mcp.bookmarks.proposals.cancel", { proposalId: receipt.id }), /只能撤回/);
+  assert.equal((await service.getMcpProposals(false)).length, 2);
+});
+
 test("MCP reads strip query and fragment data from bookmark URLs", async () => {
   setupBrowser({ tree: [{ id: "0", title: "", children: [{ id: "root", parentId: "0", title: "书签栏", children: [
     { id: "private", parentId: "root", title: "资料", url: "https://example.test/path?token=secret#private", index: 0 },

@@ -3,18 +3,22 @@ import { Select } from "./Select";
 import { Switch } from "./Switch";
 import { AIProtocolFields } from "./AIProtocolFields";
 import { ModelOptionsList } from "./ModelOptionsList";
-import { McpSettings } from "./McpSettings";
+import "../../styles/quick-settings.css";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import {
   AlertCircle,
+  ArrowUpRight,
   Check,
   ChevronDown,
   ChevronRight,
+  CircleHelp,
   FlaskConical,
   FolderTree,
   KeyRound,
+  Library,
   PanelRight,
+  Plug,
   RotateCcw,
   RefreshCw,
   ShieldCheck,
@@ -86,6 +90,9 @@ export function Options() {
   const sidebarAvailable = canOpenExtensionSidebar();
   const settingsSaved = message === "设置已保存" && !isDirty && !previewCleanupError;
   const [highlightedModel, setHighlightedModel] = useState(0);
+  const [panel, setPanel] = useState<"general" | "ai">(() =>
+    typeof window !== "undefined" && window.location.hash.includes("?tab=ai") ? "ai" : "general"
+  );
   const modelPicker = useRef<HTMLDivElement>(null);
   const modelInput = useRef<HTMLInputElement>(null);
   const displayedModels = modelFiltering
@@ -365,12 +372,30 @@ export function Options() {
   };
 
   return (
-    <div className="extension-page extension-page--settings">
+    <div className="extension-page extension-page--settings quick-settings">
       <div className="extension-page__inner">
         <div className="extension-page__header">
           <PageHeading title="设置" />
         </div>
-
+        <nav className="quick-settings-nav" aria-label="设置分组">
+          <button type="button" aria-controls="settings-general" aria-pressed={panel === "general"} onClick={() => setPanel("general")}>
+            <SlidersHorizontal aria-hidden="true" />常规设置
+          </button>
+          <button type="button" aria-controls="settings-ai" aria-pressed={panel === "ai"} onClick={() => setPanel("ai")}>
+            <Sparkles aria-hidden="true" />内置 AI
+          </button>
+          <a href="../options/index.html#/mcp" target="_blank" rel="noopener noreferrer">
+            <Plug aria-hidden="true" />MCP 连接<ArrowUpRight aria-hidden="true" />
+          </a>
+          <a href="../options/index.html#/workspace" target="_blank" rel="noopener noreferrer">
+            <Library aria-hidden="true" />书签库<ArrowUpRight aria-hidden="true" />
+          </a>
+          <a href="../options/index.html#/welcome" target="_blank" rel="noopener noreferrer">
+            <CircleHelp aria-hidden="true" />使用指南<ArrowUpRight aria-hidden="true" />
+          </a>
+        </nav>
+        <div className="quick-settings-content">
+        <div id="settings-ai" hidden={panel !== "ai"}>
         <section className="extension-section settings-section settings-section--provider settings-simple">
           <div className="settings-simple__header">
             <span className="settings-disclosure__icon settings-disclosure__icon--ai">
@@ -548,8 +573,6 @@ export function Options() {
           </div>
         </section>
 
-        <McpSettings />
-
         <div className="settings-navigation">
         <section className="extension-section settings-section settings-section--expert">
           <details className="settings-disclosure">
@@ -559,7 +582,7 @@ export function Options() {
                   <SlidersHorizontal aria-hidden="true" />
                 </span>
                 <span>
-                  <h2 className="extension-section__title">高级设置</h2>
+                  <h2 className="extension-section__title">高级 AI 设置</h2>
                 </span>
               </span>
               <ChevronRight className="settings-disclosure__chevron" aria-hidden="true" />
@@ -730,6 +753,66 @@ export function Options() {
           </details>
         </section>
 
+        </div>
+        </div>
+
+        <div id="settings-general" hidden={panel !== "general"}>
+        <div className="settings-navigation">
+        <section className="extension-section settings-section settings-action-entry">
+          <div className="settings-action-entry__row">
+            <div className="settings-disclosure__intro">
+              <span className="settings-disclosure__icon">
+                <PanelRight aria-hidden="true" />
+              </span>
+              <span>
+                <h2 id="settings-action-entry-label" className="extension-section__title">打开方式</h2>
+                <p id="settings-action-entry-desc" className="settings-action-entry__desc">点击扩展图标时打开</p>
+              </span>
+            </div>
+            <div
+              id="settings-action-entry"
+              className="settings-action-entry__segmented"
+              role="radiogroup"
+              aria-labelledby="settings-action-entry-label"
+              aria-describedby="settings-action-entry-desc"
+            >
+              {([
+                { value: "popup", label: "弹窗" },
+                { value: "sidebar", label: "侧边栏" },
+              ] as const).map((option, index, list) => {
+                const currentEntry = sidebarAvailable ? draft.actionEntry : "popup";
+                const active = currentEntry === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    tabIndex={active ? 0 : -1}
+                    disabled={!sidebarAvailable}
+                    className={`settings-action-entry__option${active ? " is-active" : ""}`}
+                    onClick={() => setDraft({ ...draft, actionEntry: option.value })}
+                    onKeyDown={(event) => {
+                      if (!sidebarAvailable) return;
+                      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+                      event.preventDefault();
+                      const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
+                      const nextIndex = (index + step + list.length) % list.length;
+                      const nextOption = list[nextIndex];
+                      setDraft({ ...draft, actionEntry: nextOption.value });
+                      const buttons = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+                      buttons?.[nextIndex]?.focus();
+                    }}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          {!sidebarAvailable && <p className="settings-action-entry__hint">当前浏览器不支持直接打开侧边栏，将使用弹窗。</p>}
+        </section>
+
         <section className="extension-section settings-section">
           <details className="settings-disclosure">
             <summary className="settings-disclosure__summary">
@@ -863,7 +946,7 @@ export function Options() {
                   <li>API Key 仅保存到浏览器本地</li>
                   <li>默认不发送完整 URL 到 AI</li>
                   <li>浏览历史不会发送给 AI</li>
-                  <li>所有书签移动都在用户确认后执行</li>
+                  <li>AI 和 MCP 提案经你确认后才会修改书签</li>
                 </ul>
               </div>
             </div>
@@ -871,61 +954,20 @@ export function Options() {
           </details>
         </section>
 
-        <section className="extension-section settings-section settings-action-entry">
-          <div className="settings-action-entry__row">
-            <div className="settings-disclosure__intro">
-              <span className="settings-disclosure__icon">
-                <PanelRight aria-hidden="true" />
-              </span>
-              <span>
-                <h2 id="settings-action-entry-label" className="extension-section__title">打开方式</h2>
-                <p id="settings-action-entry-desc" className="settings-action-entry__desc">点击扩展图标时打开</p>
-              </span>
-            </div>
-            <div
-              id="settings-action-entry"
-              className="settings-action-entry__segmented"
-              role="radiogroup"
-              aria-labelledby="settings-action-entry-label"
-              aria-describedby="settings-action-entry-desc"
-            >
-              {([
-                { value: "popup", label: "弹窗" },
-                { value: "sidebar", label: "侧边栏" },
-              ] as const).map((option, index, list) => {
-                const currentEntry = sidebarAvailable ? draft.actionEntry : "popup";
-                const active = currentEntry === option.value;
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    tabIndex={active ? 0 : -1}
-                    disabled={!sidebarAvailable}
-                    className={`settings-action-entry__option${active ? " is-active" : ""}`}
-                    onClick={() => setDraft({ ...draft, actionEntry: option.value })}
-                    onKeyDown={(event) => {
-                      if (!sidebarAvailable) return;
-                      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
-                      event.preventDefault();
-                      const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
-                      const nextIndex = (index + step + list.length) % list.length;
-                      const nextOption = list[nextIndex];
-                      setDraft({ ...draft, actionEntry: nextOption.value });
-                      const buttons = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
-                      buttons?.[nextIndex]?.focus();
-                    }}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          {!sidebarAvailable && <p className="settings-action-entry__hint">当前浏览器不支持直接打开侧边栏，将使用弹窗。</p>}
-        </section>
+        </div>
 
+        <div className="quick-settings-links">
+          <a href="../options/index.html#/backups" target="_blank" rel="noopener noreferrer">
+            <ShieldCheck aria-hidden="true" />
+            <span><strong>书签备份</strong><small>查看备份记录，按需恢复书签</small></span>
+            <ArrowUpRight aria-hidden="true" />
+          </a>
+          <a href="../options/index.html#/habits" target="_blank" rel="noopener noreferrer">
+            <FolderTree aria-hidden="true" />
+            <span><strong>分类偏好</strong><small>管理常用目录和自动分类规则</small></span>
+            <ArrowUpRight aria-hidden="true" />
+          </a>
+        </div>
         </div>
 
         {message && !settingsSaved && testStatus !== "error" && (
@@ -980,6 +1022,7 @@ export function Options() {
               </button>
             </div>
           </div>
+        </div>
         </div>
       </div>
     </div>

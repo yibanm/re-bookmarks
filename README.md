@@ -12,21 +12,23 @@
 
 [安装扩展](#installation) · [连接 MCP](mcp-server/README.md) · [核心能力](#core-features) · [隐私与权限](#privacy) · [本地开发](#development)
 
-<img src="pic/workspace.webp" alt="书签工作台并排展示文件夹目录、可搜索的书签列表和所选书签详情" width="100%">
+<img src="pic/workspace.webp" alt="紧凑书签库按目录整理书签卡片，顶部可搜索，左侧切换文件夹" width="100%">
 
 </div>
 
-## 书签工作台
+## 书签库与快捷收藏
 
-本分支基于 [waangzh 的 ReMarks](https://github.com/waangzh/re-bookmarks)。从弹窗、侧栏或更多工具打开工作台，左侧切换目录，中间搜索，右侧查看详情。用 `Ctrl / ⌘ K` 聚焦搜索框。窄窗口也能切换目录、列表和详情。
+本分支基于 [waangzh 的 ReMarks](https://github.com/waangzh/re-bookmarks)。新版工具栏弹窗优先显示搜索、收藏当前页、目标目录和最近收藏，底部直达书签库、MCP 连接与设置。侧栏沿用同样的快速入口和最近收藏。
 
-在工作台添加、修改、移动或删除书签时，先查看变更提案。也可以让本机助手查找书签、列出目录、提交或撤回提案。打开「提案审核」核对每项变更，批准后扩展先备份再执行。删除和修改网址需要再次确认。执行记录显示每项结果和备份入口。
+书签库采用左侧目录、右侧紧凑横卡，支持搜索、筛选、多选和排序。直接点击书签卡即可打开；通过更多菜单或编辑表单处理名称和目录。删除、修改网址与批量操作先展示影响范围并备份。AI 和 MCP 的变更都须先到「提案审核」人工确认，删除与改网址还会再次确认。
 
-<img src="pic/review.webp" alt="提案审核列出移动前后的目录和要修改的标题，可逐项批准或拒绝" width="100%">
+<img src="pic/review.webp" alt="提案审核区分局域网设备和本机助手提交的任务，支持拒绝或安全批准" width="100%">
 
 ### 本机 MCP
 
-在 Windows Edge 上按[连接指南](mcp-server/README.md)安装本机宿主并配置助手，然后到扩展设置开启「本机 MCP」并允许与本机应用通信。开关默认关闭，首次开启时配对当前 Edge 配置文件。关闭开关即断开。Chrome 和 Firefox 可独立使用工作台和原有的 AI 整理功能。
+Windows Edge 提供独立的 MCP 连接页，本机服务安装后可一键连接并复制通用 JSON 或 Codex TOML；界面也提供单项命令、参数复制及剪贴板不可用时的手动复制方案。连接和首次配对都由用户主动开启，断开即可停止。
+
+需要跨设备时，可按设备为另一台同一私有 IPv4 子网中的电脑签发独立授权，安全传送授权 JSON，再使用独立下载的连接器 ZIP；也可选择带证书指纹的 HTTPS 直连。局域网连接只能查看书签并提交待审提案，不能批准或读取其他设备的提案。Edge 用户始终在本机审阅并控制书签修改。Firefox 和 Chrome 可使用书签库与原有的 AI 整理能力，MCP 接入宿主仅适用于 Windows Edge。
 
 先让助手调用 `remarks_status` 检查连接。可以试着说「在收藏夹里找浏览器扩展开发的资料，建议移到开发文档，等我确认」。助手用 `remarks_list_bookmarks` 和 `remarks_get_bookmark` 查询，用 `remarks_propose_bookmark_change` 提交提案，使用 `remarks_list_proposals` 查看回执或 `remarks_cancel_proposal` 撤回。助手没有批准权限。使用 MCP 无需在扩展中设置 AI 服务商。
 
@@ -85,7 +87,7 @@ https://github.com/user-attachments/assets/6faf6945-2fd6-4d1b-834b-485e2d67c58c
 
 ### 工具栏弹窗与侧边栏
 
-- 点击工具栏图标即可收藏当前网页、一键采纳或修改刚收藏书签的归档建议；无待归档建议时自动展示首要待办。
+- 点击工具栏图标即可搜索书签、选择目标目录、收藏当前网页或打开最近收藏。
 - 支持从弹窗打开侧边栏，或在设置页将工具栏主入口切换为直接打开侧边栏，集中查看任务中心、常访问/最近收藏与更多工具（明暗主题跟随系统）。
 
 ### AI 辅助整理
@@ -148,7 +150,7 @@ npm run build:all
 
 ## 📖 使用流程
 
-安装后点击工具栏上的 richkobe Bookmarks 图标完成或跳过首次引导。日常收藏和单条归档可在弹窗处理。需要批量整理时，可打开侧栏后按以下流程操作。
+安装后点击工具栏上的 richkobe Bookmarks 图标，弹窗即可搜索和收藏。首次设置可按屏幕提示配置 AI，也可暂时跳过。需要整理和批量管理书签时，可打开书签库和侧栏。
 
 <img src="pic/usage_flow.png" alt="ReMarks 完整使用流程：首次使用扫描与试分类、准备整理、分阶段审核整理方案、执行与反馈四个阶段" width="100%">
 
